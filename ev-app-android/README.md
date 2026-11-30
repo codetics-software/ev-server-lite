@@ -12,6 +12,7 @@ Application client Kotlin et Jetpack Compose (Android 8.0, API 26, minimum) du s
 - Lecture NFC d’une carte et vérification sur le compte, activation d’une carte commandée.
 - Passe Google Wallet, notifications FCM, véhicules et charge automatique, factures, moyens de paiement, suppression du compte.
 - Android Auto (catégorie recharge) : bornes proches, filtre des bornes disponibles, connecteurs, itinéraire, suivi et arrêt de la charge.
+- Widget de l’écran d’accueil (Jetpack Glance) : énergie, puissance, durée qui défile, niveau de batterie et prix de la charge en cours. Sans charge, il ouvre l’onglet Charge. L’application le met à jour à chaque rafraîchissement. Son bouton d’actualisation interroge le serveur, même quand l’application est fermée.
 
 ## Configurer avant de publier
 

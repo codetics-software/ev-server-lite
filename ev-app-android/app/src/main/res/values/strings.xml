@@ -378,4 +378,11 @@
     <string name="stop_reason_closed_without_news_from_the_station">Closed without news from the station</string>
     <string name="stop_reason_closed_by_the_operator">Closed by the operator</string>
     <string name="stop_reason_other_reason">Other reason</string>
+    <string name="widget_description">Follow your charge and start a new one in a tap.</string>
+    <string name="widget_no_charge">No charge in progress</string>
+    <string name="widget_tap_to_start">Tap to start charging</string>
+    <string name="widget_sign_in">Sign in to follow your charges</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_connector">Connector %1$d</string>
+    <string name="widget_updated_at">Updated at %1$s</string>
 </resources>

@@ -601,6 +601,22 @@
         }
       }
     },
+    "At which station do you want to charge?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿En qué estación quieres cargar?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur quelle borne voulez-vous charger ?"
+          }
+        }
+      }
+    },
     "Authorization withdrawn": {
       "localizations": {
         "es": {
@@ -1097,6 +1113,22 @@
         }
       }
     },
+    "Charging Station": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estación de carga"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borne de recharge"
+          }
+        }
+      }
+    },
     "Charging amount": {
       "localizations": {
         "es": {
@@ -1205,6 +1237,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Puissance de charge"
+          }
+        }
+      }
+    },
+    "Charging started at %@, connector %lld.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carga ha empezado en %@, conector %lld."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La charge a démarré sur %@, connecteur %lld."
           }
         }
       }
@@ -2841,6 +2889,22 @@
         }
       }
     },
+    "No badge on your account can start a charge remotely. Badge your card on the reader of %@ to start charging.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguna tarjeta de tu cuenta puede iniciar una carga a distancia. Pasa tu tarjeta por el lector de %@ para empezar a cargar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun badge de votre compte ne peut lancer une charge à distance. Passez votre carte sur le lecteur de %@ pour démarrer la charge."
+          }
+        }
+      }
+    },
     "No charging in progress": {
       "localizations": {
         "es": {
@@ -2853,6 +2917,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aucune recharge en cours"
+          }
+        }
+      }
+    },
+    "No connector is available at %@ right now.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay ningún conector disponible en %@ en este momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun connecteur n’est disponible sur %@ pour le moment."
           }
         }
       }
@@ -4377,6 +4457,22 @@
         }
       }
     },
+    "Sign in to the app before charging with Siri.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión en la aplicación antes de cargar con Siri."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous à l’application avant de charger avec Siri."
+          }
+        }
+      }
+    },
     "Sign out": {
       "localizations": {
         "es": {
@@ -4601,6 +4697,38 @@
         }
       }
     },
+    "Start Charging": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar la carga"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancer la charge"
+          }
+        }
+      }
+    },
+    "Start charging at %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar la carga en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancer la charge sur %@"
+          }
+        }
+      }
+    },
     "Start reading": {
       "localizations": {
         "es": {
@@ -4661,6 +4789,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Démarrage"
+          }
+        }
+      }
+    },
+    "Starts charging at a station with the badge registered on your account.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia una carga en una estación con la tarjeta registrada en tu cuenta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lance une charge sur une borne avec le badge enregistré sur votre compte."
           }
         }
       }
@@ -4757,6 +4901,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "État"
+          }
+        }
+      }
+    },
+    "Stop Charging": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detener la carga"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter la charge"
           }
         }
       }
@@ -5001,6 +5161,22 @@
         }
       }
     },
+    "The charging service cannot be reached right now. Try again in a moment.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio de carga no está disponible en este momento. Inténtalo de nuevo en un momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le service de recharge est injoignable pour le moment. Réessayez dans un instant."
+          }
+        }
+      }
+    },
     "The demo uses simulated data and is not included in release builds.": {
       "localizations": {
         "es": {
@@ -5129,6 +5305,22 @@
         }
       }
     },
+    "The start request was sent to %@. If charging does not begin, check that your vehicle is plugged in or badge your card on the station.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La solicitud de inicio se ha enviado a %@. Si la carga no empieza, comprueba que tu vehículo está enchufado o pasa tu tarjeta por la estación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La demande de démarrage a été envoyée à %@. Si la charge ne commence pas, vérifiez que votre véhicule est branché ou passez votre carte sur la borne."
+          }
+        }
+      }
+    },
     "The station has not confirmed the start. Check that your vehicle is plugged in and that the station accepted your badge, then try again.": {
       "localizations": {
         "es": {
@@ -5157,6 +5349,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "La demande d’arrêt a été transmise. Si la borne ne répond pas, arrêtez la recharge depuis le véhicule ou sur la borne."
+          }
+        }
+      }
+    },
+    "The stop request was sent to the station.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La solicitud de parada se ha enviado a la estación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La demande d’arrêt a été envoyée à la borne."
           }
         }
       }
@@ -5929,6 +6137,22 @@
         }
       }
     },
+    "Which connector do you want to use: %@?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué conector quieres usar: %@?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quel connecteur voulez-vous utiliser : %@ ?"
+          }
+        }
+      }
+    },
     "Workspace": {
       "localizations": {
         "es": {
@@ -5989,6 +6213,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vous n’avez aucun badge actif. Demandez-en un à votre exploitant, ou scannez le QR code de la borne pour payer par carte."
+          }
+        }
+      }
+    },
+    "You have no charge in progress.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tienes ninguna carga en curso."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous n’avez aucune charge en cours."
           }
         }
       }

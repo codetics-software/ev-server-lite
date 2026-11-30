@@ -8,6 +8,7 @@ package fr.codetics.ev_server.customer
 import fr.codetics.ev_server.core.Database
 import fr.codetics.ev_server.models.entities.ChargingTokenEntity
 import fr.codetics.ev_server.models.entities.ChargingTokenKey
+import fr.codetics.ev_server.models.entities.LiveActivityEntity
 import fr.codetics.ev_server.models.entities.PublicEvseEntity
 import fr.codetics.ev_server.models.entities.PushDeviceEntity
 import fr.codetics.ev_server.models.entities.PushMessageEntity
@@ -18,6 +19,8 @@ import fr.codetics.ev_server.models.entities.UserEntity
 import fr.codetics.ev_server.models.people.UserRole
 import fr.codetics.ev_server.ocpp.OcppService
 import fr.codetics.ev_server.repositories.ChargingTokenRepository
+import fr.codetics.ev_server.repositories.LiveActivityRepository
+import fr.codetics.ev_server.repositories.LiveActivityStartTokenRepository
 import fr.codetics.ev_server.repositories.PublicEvseRepository
 import fr.codetics.ev_server.repositories.PushDeviceRepository
 import fr.codetics.ev_server.repositories.PushMessageRepository
@@ -26,6 +29,8 @@ import fr.codetics.ev_server.repositories.StationRepository
 import fr.codetics.ev_server.repositories.TenantRepository
 import fr.codetics.ev_server.repositories.UserRepository
 import fr.codetics.ev_server.security.AccountService
+import fr.codetics.ev_server.services.notifications.LiveActivityGateway
+import fr.codetics.ev_server.services.notifications.LiveActivityService
 import fr.codetics.ev_server.services.notifications.PushGateway
 import fr.codetics.ev_server.services.notifications.PushResult
 import fr.codetics.ev_server.services.notifications.PushService
@@ -65,9 +70,21 @@ class RecordingPushGateway : PushGateway {
     }
 }
 
+class RecordingLiveActivityGateway : LiveActivityGateway {
+    override val configured = true
+    val sent = ConcurrentHashMap<String, MutableList<Pair<String, Int>>>()
+
+    override fun sendLiveActivity(token: String, environment: String, payload: String, priority: Int): PushResult {
+        sent.computeIfAbsent(token) { java.util.concurrent.CopyOnWriteArrayList() }.add(payload to priority)
+        return PushResult.DELIVERED
+    }
+}
+
 @TestConfiguration(proxyBeanMethods = false)
 class PushTestConfiguration {
     @Bean @Primary fun recordingPushGateway() = RecordingPushGateway()
+
+    @Bean fun recordingLiveActivityGateway() = RecordingLiveActivityGateway()
 }
 
 @ActiveProfiles("local")
@@ -91,6 +108,10 @@ constructor(
     private val ocpp: OcppService,
     private val push: PushService,
     private val gateway: RecordingPushGateway,
+    private val liveGateway: RecordingLiveActivityGateway,
+    private val liveActivities: LiveActivityRepository,
+    private val startTokens: LiveActivityStartTokenRepository,
+    private val live: LiveActivityService,
 ) {
     private lateinit var mvc: MockMvc
     private lateinit var tenant: TenantEntity
@@ -455,5 +476,124 @@ constructor(
         tokens.save(ChargingTokenEntity(ChargingTokenKey(tenant.id, "NOWALLET"), driver.id))
         mvc.perform(get("/api/v1/account/tokens/NOWALLET/wallet-pass").as_(driver)).andExpect(status().isServiceUnavailable)
         mvc.perform(get("/api/v1/account/tokens/NOWALLET/wallet-pass").as_(other)).andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `une activite en direct suit la session puis se termine avec elle`() {
+        val (_, open) = area(accessControl = false)
+        station("LIVE", open)
+        connector("LIVE")
+        tokens.save(ChargingTokenEntity(ChargingTokenKey(tenant.id, "LIVER"), driver.id))
+        val started =
+            call(
+                "LIVE",
+                "StartTransaction",
+                mapOf("connectorId" to 1, "idTag" to "LIVER", "meterStart" to 0, "timestamp" to java.time.Instant.now().toString()),
+            )
+        val id = started.path("transactionId").asInt()
+        val token = "AB" + UUID.randomUUID().toString().replace("-", "").repeat(2)
+        fun register(user: UserEntity, value: String, transaction: Int = id) =
+            mvc.perform(
+                post("/api/v1/account/live-activities")
+                    .as_(user)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(db.encode(mapOf("transactionId" to transaction, "token" to value, "environment" to "sandbox")))
+            )
+
+        register(driver, "not-a-token").andExpect(status().isBadRequest)
+        register(other, token).andExpect(status().isNotFound)
+        register(driver, token).andExpect(status().isOk)
+        val stored = token.lowercase()
+        assertEquals(id, liveActivities.findById(stored).orElseThrow().transactionId)
+
+        live.publish()
+        live.publish()
+        val updates = liveGateway.sent[stored].orEmpty()
+        assertEquals(1, updates.size)
+        val update = db.decode(updates.first().first).path("aps")
+        assertEquals(5, updates.first().second)
+        assertEquals("update", update.path("event").asText())
+        assertFalse(update.path("content-state").path("finished").asBoolean())
+        assertTrue(update.path("content-state").has("durationSeconds"))
+        assertTrue(update.has("stale-date"))
+
+        call(
+            "LIVE",
+            "StopTransaction",
+            mapOf("transactionId" to id, "meterStop" to 7500, "timestamp" to java.time.Instant.now().toString(), "idTag" to "LIVER"),
+        )
+        live.publish()
+        val end = liveGateway.sent[stored].orEmpty().last()
+        val aps = db.decode(end.first).path("aps")
+        assertEquals(10, end.second)
+        assertEquals("end", aps.path("event").asText())
+        assertTrue(aps.path("content-state").path("finished").asBoolean())
+        assertEquals(7.5, aps.path("content-state").path("energyKwh").asDouble(), 0.001)
+        assertTrue(aps.has("dismissal-date"))
+        assertFalse(liveActivities.existsById(stored))
+        register(driver, token).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `le serveur demarre l activite en direct d une session lancee sans l application`() {
+        val (_, open) = area(accessControl = false)
+        station("BADGE", open)
+        call("BADGE", "StatusNotification", mapOf("connectorId" to 1, "status" to "Available", "errorCode" to "NoError"))
+        call("BADGE", "StatusNotification", mapOf("connectorId" to 2, "status" to "Available", "errorCode" to "NoError"))
+        call("BADGE", "StatusNotification", mapOf("connectorId" to 3, "status" to "Available", "errorCode" to "NoError"))
+        tokens.save(ChargingTokenEntity(ChargingTokenKey(tenant.id, "BADGER"), driver.id))
+        val device = "be" + UUID.randomUUID().toString().replace("-", "").repeat(2)
+        val payload = mapOf("token" to device, "environment" to "sandbox", "locale" to "fr")
+        mvc.perform(post("/api/v1/account/live-activities/start-tokens").as_(driver).contentType(MediaType.APPLICATION_JSON).content(db.encode(payload)))
+            .andExpect(status().isOk)
+        mvc.perform(
+            post("/api/v1/account/live-activities/start-tokens").as_(driver).contentType(MediaType.APPLICATION_JSON)
+                .content(db.encode(payload + ("token" to "nope")))
+        ).andExpect(status().isBadRequest)
+        assertTrue(startTokens.existsById(device))
+
+        fun start(connector: Int, ago: Long) =
+            call(
+                "BADGE",
+                "StartTransaction",
+                mapOf(
+                    "connectorId" to connector,
+                    "idTag" to "BADGER",
+                    "meterStart" to 0,
+                    "timestamp" to java.time.Instant.now().minusSeconds(ago).toString(),
+                ),
+            ).path("transactionId").asInt()
+        val badged = start(1, 60)
+        val fresh = start(2, 0)
+        val fromApp = start(3, 60)
+        liveActivities.save(LiveActivityEntity(token = "ab".repeat(20), tenantId = tenant.id, userId = driver.id, transactionId = fromApp))
+
+        live.publish()
+        live.publish()
+        val starts = liveGateway.sent[device].orEmpty().map { db.decode(it.first).path("aps") to it.second }
+        assertEquals(1, starts.size)
+        val (aps, priority) = starts.first()
+        assertEquals(10, priority)
+        assertEquals("start", aps.path("event").asText())
+        assertEquals("ChargingActivityAttributes", aps.path("attributes-type").asText())
+        assertEquals(badged, aps.path("attributes").path("transactionId").asInt())
+        assertEquals("Borne BADGE", aps.path("attributes").path("stationName").asText())
+        assertEquals(1, aps.path("attributes").path("connectorId").asInt())
+        assertFalse(aps.path("content-state").path("finished").asBoolean())
+        assertEquals("Votre session de recharge a commencé", aps.path("alert").path("title").asText())
+        assertEquals("Borne BADGE, connecteur 1", aps.path("alert").path("body").asText())
+        assertTrue(fresh != badged && fromApp != badged)
+
+        db.atomic { push.forget(driver.id) }
+        assertFalse(startTokens.existsById(device))
+    }
+
+    @Test
+    fun `une activite en direct ne survit pas a la suppression du compte`() {
+        liveActivities.save(LiveActivityEntity(token = "cafe".repeat(10), tenantId = tenant.id, userId = driver.id, transactionId = 1))
+        mvc.perform(delete("/api/v1/account/live-activities/${"cafe".repeat(10)}").as_(other)).andExpect(status().isOk)
+        assertTrue(liveActivities.existsById("cafe".repeat(10)))
+        db.atomic { push.forget(driver.id) }
+        assertFalse(liveActivities.existsById("cafe".repeat(10)))
     }
 }

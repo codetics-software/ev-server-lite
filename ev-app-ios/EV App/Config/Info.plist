@@ -5,6 +5,19 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>EV App</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).widgets</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>evapp</string>
+			</array>
+		</dict>
+	</array>
+	<key>EVAppGroup</key>
+	<string>$(EV_APP_GROUP)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSAppTransportSecurity</key>
@@ -14,6 +27,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>The camera scans the QR code on a charging station and takes photos of stations.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your location shows the charging stations around you and sorts them by distance.</string>
 	<key>NFCReaderUsageDescription</key>

@@ -51,6 +51,12 @@ class MainActivity : ComponentActivity() {
         (application as EvApp).model.handle(intent)
     }
 
+    companion object {
+        /** Opens a tab from a widget tap. */
+        const val EXTRA_OPEN_TAB = "open_tab"
+        const val TAB_CHARGE = "charge"
+    }
+
     @Deprecated("Required by the Google Pay save-passes API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)

@@ -23,6 +23,8 @@ import fr.codetics.ev_server.repositories.AccessTokenRepository
 import fr.codetics.ev_server.repositories.AuthChallengeRepository
 import fr.codetics.ev_server.repositories.MailRepository
 import fr.codetics.ev_server.repositories.OAuthIdentityRepository
+import fr.codetics.ev_server.repositories.LiveActivityRepository
+import fr.codetics.ev_server.repositories.LiveActivityStartTokenRepository
 import fr.codetics.ev_server.repositories.PushDeviceRepository
 import fr.codetics.ev_server.repositories.TenantRepository
 import fr.codetics.ev_server.repositories.UserRepository
@@ -54,6 +56,8 @@ class AccountService(
     private val clock: Clock,
     private val events: ApplicationEventPublisher,
     private val devices: PushDeviceRepository,
+    private val liveActivities: LiveActivityRepository,
+    private val liveActivityStarts: LiveActivityStartTokenRepository,
 ) {
     private val dummyPassword = passwords.encode(randomToken())
 
@@ -158,6 +162,8 @@ class AccountService(
         db.atomic {
             tokens.deleteAllByUserId(user)
             devices.deleteAllByUserId(user)
+            liveActivities.deleteAllByUserId(user)
+            liveActivityStarts.deleteAllByUserId(user)
         }
     }
 
@@ -272,6 +278,8 @@ class AccountService(
                 user.emailVerified = true
                 tokens.deleteAllByUserId(user.id)
                 devices.deleteAllByUserId(user.id)
+                liveActivities.deleteAllByUserId(user.id)
+                liveActivityStarts.deleteAllByUserId(user.id)
             } else {
                 user.emailVerified = true
             }

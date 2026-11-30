@@ -27,6 +27,8 @@ final class ChargingStore {
         generation += 1
         active = []
         tokens = []
+        AppModel.shared.widgets.publish(sessions: [])
+        Task { await AppModel.shared.liveActivities.endAll() }
     }
 
     func refresh() async {
@@ -40,6 +42,8 @@ final class ChargingStore {
             guard started == generation else { return }
             active = page.items
             tokens = badges
+            model.widgets.publish(sessions: page.items)
+            await model.liveActivities.sync(sessions: page.items)
         } catch is CancellationError {
             return
         } catch APIError.unauthorized {
@@ -59,9 +63,23 @@ final class ChargingStore {
     }
 
     func start(station: String, connector: Int, badge: String) async throws -> ChargingSessionResponse {
+        try await requestStart(station: station, connector: connector, badge: badge)
+        guard let session = try await awaitSession(station: station, connector: connector, timeout: .seconds(90)) else {
+            throw ChargeStartError.notStarted
+        }
+        return session
+    }
+
+    /// Sends the remote start command without waiting for the station.
+    func requestStart(station: String, connector: Int, badge: String) async throws {
         guard let api = AppModel.shared.api else { throw APIError.invalidResponse }
         _ = try await api.startSession(SessionStartInput(stationId: station, connectorId: connector, tokenUid: badge))
-        let deadline = ContinuousClock.now + .seconds(90)
+    }
+
+    /// Waits until the station reports a session on the connector, or returns nil after `timeout`.
+    func awaitSession(station: String, connector: Int, timeout: Duration) async throws -> ChargingSessionResponse? {
+        guard let api = AppModel.shared.api else { throw APIError.invalidResponse }
+        let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline {
             try await Task.sleep(for: .seconds(2))
             let sessions = try await api.sessions(status: "active", stationId: station, limit: 10).items
@@ -70,6 +88,6 @@ final class ChargingStore {
                 return session
             }
         }
-        throw ChargeStartError.notStarted
+        return nil
     }
 }

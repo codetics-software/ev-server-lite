@@ -11,3 +11,15 @@ data class PushDeviceInput(
     val environment: String = "production",
     val locale: String? = null,
 )
+
+data class LiveActivityInput(
+    val transactionId: Int,
+    val token: String,
+    val environment: String = "production",
+)
+
+data class LiveActivityStartTokenInput(
+    val token: String,
+    val environment: String = "production",
+    val locale: String? = null,
+)

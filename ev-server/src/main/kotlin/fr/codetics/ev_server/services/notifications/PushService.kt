@@ -14,6 +14,8 @@ import fr.codetics.ev_server.models.api.MutationResponse
 import fr.codetics.ev_server.models.entities.PushDeviceEntity
 import fr.codetics.ev_server.models.entities.PushMessageEntity
 import fr.codetics.ev_server.models.notifications.PushDeviceInput
+import fr.codetics.ev_server.repositories.LiveActivityRepository
+import fr.codetics.ev_server.repositories.LiveActivityStartTokenRepository
 import fr.codetics.ev_server.repositories.PushDeviceRepository
 import fr.codetics.ev_server.repositories.PushMessageRepository
 import java.time.Clock
@@ -29,6 +31,8 @@ class PushService(
     private val db: Database,
     private val devices: PushDeviceRepository,
     private val messages: PushMessageRepository,
+    private val activities: LiveActivityRepository,
+    private val startTokens: LiveActivityStartTokenRepository,
     private val gateways: List<PushGateway>,
     private val clock: Clock,
 ) {
@@ -77,6 +81,8 @@ class PushService(
     fun forget(user: UUID) {
         devices.deleteAllByUserId(user)
         messages.deleteAllByUserId(user)
+        activities.deleteAllByUserId(user)
+        startTokens.deleteAllByUserId(user)
     }
 
     fun deliverable(tenant: UUID, user: UUID) =

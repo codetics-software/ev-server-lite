@@ -23,6 +23,7 @@ mlkitBarcode = "17.3.0"
 firebaseBom = "35.1.0"
 pay = "16.5.0"
 car = "1.7.0"
+glance = "1.2.0"
 zxing = "3.5.3"
 exif = "1.4.1"
 coroutines = "1.10.2"
@@ -60,6 +61,8 @@ androidx-camera-view = { group = "androidx.camera", name = "camera-view", versio
 androidx-car-app = { group = "androidx.car.app", name = "app", version.ref = "car" }
 androidx-car-app-projected = { group = "androidx.car.app", name = "app-projected", version.ref = "car" }
 androidx-car-app-testing = { group = "androidx.car.app", name = "app-testing", version.ref = "car" }
+androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
+androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exif" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }

@@ -2,4 +2,5 @@
 <!-- EV Supervision Lite — built by Kevin Vavelin, Codetics — https://codetics.fr — Copyright (c) 2026 — SPDX-License-Identifier: LicenseRef-Codetics-Attribution-1.0 -->
 <resources>
     <color name="brand_green">#FF008236</color>
+    <color name="widget_text_secondary">#FF49454F</color>
 </resources>

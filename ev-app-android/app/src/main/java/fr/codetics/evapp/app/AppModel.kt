@@ -33,11 +33,14 @@ import fr.codetics.evapp.core.LocationProvider
 import fr.codetics.evapp.core.SecureStore
 import fr.codetics.evapp.demo.DemoSupport
 import fr.codetics.evapp.models.*
+import fr.codetics.evapp.widget.WidgetBridge
 import java.time.Instant
 import java.util.Properties
 import java.util.UUID
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -107,9 +110,11 @@ class AppModel(private val context: Context) {
     val push = PushCoordinator(this, context)
     val guestOrders = GuestOrderStore(this, context)
     val location = LocationProvider(context)
+    val widgets = WidgetBridge(context, scope)
 
     private val secure = SecureStore(context, "session")
     private var bootstrapped = false
+    private var connection = CompletableDeferred<Unit>()
     private var pendingLink: PortalLink? = null
     private var pendingUri: Uri? = null
 
@@ -151,7 +156,10 @@ class AppModel(private val context: Context) {
         val values = readConfiguration().toMutableMap()
         if (BuildConfig.DEBUG) values += overrides
         when (val outcome = ConfigurationValidator.validate(values, allowInsecureLocalhost = BuildConfig.DEBUG)) {
-            is ConfigurationOutcome.Invalid -> launch = Launch.Misconfigured(outcome.issues)
+            is ConfigurationOutcome.Invalid -> {
+                launch = Launch.Misconfigured(outcome.issues)
+                connection.complete(Unit)
+            }
             is ConfigurationOutcome.Valid ->
                 scope.launch {
                     connect(outcome.configuration, EvServerApi(ApiClient(outcome.configuration.apiUrl)))
@@ -167,7 +175,11 @@ class AppModel(private val context: Context) {
             }
             .getOrDefault(emptyMap())
 
+    /** Waits for the first connection attempt, such as when a widget wakes a cold process. */
+    suspend fun awaitConnection(timeout: Duration) = withTimeoutOrNull(timeout) { connection.await() }
+
     fun retryConnection() {
+        connection = CompletableDeferred()
         bootstrapped = false
         launch = Launch.Checking
         bootstrap()
@@ -200,6 +212,8 @@ class AppModel(private val context: Context) {
             throw error
         } catch (error: Exception) {
             launch = Launch.Unreachable(message(error))
+        } finally {
+            connection.complete(Unit)
         }
     }
 
@@ -291,6 +305,9 @@ class AppModel(private val context: Context) {
         intent ?: return
         intent.data?.let(::handle)
         intent.getStringExtra("transaction_id")?.toIntOrNull()?.let(::openNotification)
+        if (intent.getStringExtra(fr.codetics.evapp.MainActivity.EXTRA_OPEN_TAB) == fr.codetics.evapp.MainActivity.TAB_CHARGE) {
+            openNotification(null)
+        }
     }
 
     fun handle(uri: Uri) {
@@ -391,6 +408,7 @@ class ChargingStore(private val model: AppModel) {
     fun reset() {
         active = emptyList()
         tokens = emptyList()
+        model.widgets.publish(null, emptyList()) { null }
     }
 
     suspend fun refresh() {
@@ -403,6 +421,7 @@ class ChargingStore(private val model: AppModel) {
                 active = sessions.await().items
                 tokens = owned.await()
             }
+            model.widgets.publish(model.principal, active) { model.stations.station(it)?.name }
         } catch (error: CancellationException) {
             throw error
         } catch (_: ApiError.Unauthorized) {

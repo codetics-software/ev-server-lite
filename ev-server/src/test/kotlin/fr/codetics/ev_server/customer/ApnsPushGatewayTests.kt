@@ -66,6 +66,7 @@ class ApnsPushGatewayTests {
         assertEquals("Charge terminée", payload.path("aps").path("alert").path("title").asText())
         assertEquals(400, payload.path("aps").path("alert").path("body").asText().length)
         assertEquals("session-42", payload.path("aps").path("thread-id").asText())
+        assertEquals(1, payload.path("aps").path("content-available").asInt())
         assertEquals("END_OF_CHARGE", payload.path("type").asText())
         assertEquals(42, payload.path("transaction_id").asInt())
     }
@@ -77,5 +78,10 @@ class ApnsPushGatewayTests {
         assertEquals(PushResult.INVALID_DEVICE, gateway.interpret(400, """{"reason":"BadDeviceToken"}"""))
         assertEquals(PushResult.RETRY, gateway.interpret(429, """{"reason":"TooManyRequests"}"""))
         assertEquals(PushResult.RETRY, gateway.interpret(503, ""))
+    }
+
+    @Test
+    fun `les activites en direct utilisent leur propre sujet APNs`() {
+        assertEquals("fr.codetics.EV-App.push-type.liveactivity", gateway.liveActivityTopic())
     }
 }

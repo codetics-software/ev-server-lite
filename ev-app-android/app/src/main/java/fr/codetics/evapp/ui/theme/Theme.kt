@@ -12,7 +12,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val LightColors =
+internal val LightColors =
     lightColorScheme(
         primary = BrandGreen,
         onPrimary = Color.White,
@@ -41,7 +41,7 @@ private val LightColors =
         outlineVariant = Color(0xFFC1C9BF),
     )
 
-private val DarkColors =
+internal val DarkColors =
     darkColorScheme(
         primary = Color(0xFF7BDB8F),
         onPrimary = Color(0xFF00391A),

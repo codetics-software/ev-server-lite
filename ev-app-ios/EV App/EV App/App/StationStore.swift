@@ -5,6 +5,7 @@
 //  SPDX-License-Identifier: LicenseRef-Codetics-Attribution-1.0
 //
 
+import AppIntents
 import Foundation
 import Observation
 
@@ -22,6 +23,7 @@ final class StationStore {
         do {
             if model.isSignedIn {
                 stations = try await api.stations()
+                EVAppShortcuts.updateAppShortcutParameters()
             } else if let slug = model.configuration?.workspaceSlug {
                 stations = try await api.publicStations(workspace: slug)
             }

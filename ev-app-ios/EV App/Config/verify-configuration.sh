@@ -39,11 +39,23 @@ if [ "$configuration" = "Release" ]; then
   done
 fi
 
+# Xcode passes the build settings to this phase. The widgets read the charge through this App Group.
+if [ -n "${EV_APP_GROUP+x}" ]; then
+  case "$EV_APP_GROUP" in
+    group.?*) ;;
+    *) report "EV_APP_GROUP must start with group. (current value: '$EV_APP_GROUP'). See README, App Group section." ;;
+  esac
+  if [ -n "${PRODUCT_BUNDLE_IDENTIFIER:-}" ] && [ "$PRODUCT_BUNDLE_IDENTIFIER" != "fr.codetics.EV-App" ] \
+    && [ "$EV_APP_GROUP" = "group.fr.codetics.EV-App" ]; then
+    report "The bundle identifier is $PRODUCT_BUNDLE_IDENTIFIER but EV_APP_GROUP is still group.fr.codetics.EV-App. Set it to group.$PRODUCT_BUNDLE_IDENTIFIER (README, App Group section)."
+  fi
+fi
+
 while IFS= read -r source; do
   if ! head -n 6 "$source" | grep -q "https://codetics.fr"; then
     echo "error: Licence header missing in ${source#"$root"/}"
     status=1
   fi
-done < <(find "$root/EV App" "$root/EV AppTests" "$root/EV AppUITests" -name '*.swift' -type f)
+done < <(find "$root/EV App" "$root/EV Shared" "$root/EV Widgets" "$root/EV AppTests" "$root/EV AppUITests" -name '*.swift' -type f)
 
 exit $status

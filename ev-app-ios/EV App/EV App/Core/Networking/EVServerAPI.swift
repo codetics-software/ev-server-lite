@@ -224,6 +224,22 @@ nonisolated struct EVServerAPI: Sendable {
         let _: MutationResponse = try await client.delete("api/v1/account/devices/\(token)")
     }
 
+    func registerLiveActivity(_ input: LiveActivityInput) async throws {
+        let _: MutationResponse = try await client.post("api/v1/account/live-activities", body: input)
+    }
+
+    func unregisterLiveActivity(token: String) async throws {
+        let _: MutationResponse = try await client.delete("api/v1/account/live-activities/\(token)")
+    }
+
+    func registerLiveActivityStartToken(_ input: LiveActivityStartTokenInput) async throws {
+        let _: MutationResponse = try await client.post("api/v1/account/live-activities/start-tokens", body: input)
+    }
+
+    func unregisterLiveActivityStartToken(token: String) async throws {
+        let _: MutationResponse = try await client.delete("api/v1/account/live-activities/start-tokens/\(token)")
+    }
+
     func invoices(offset: Int = 0, limit: Int = 50) async throws -> PageResponse<InvoiceResponse> {
         try await client.get("api/v1/invoices", query: ["offset": String(offset), "limit": String(limit)])
     }

@@ -32,7 +32,7 @@ class ApnsPushGateway(
     properties: AppProperties,
     private val json: ObjectMapper,
     private val clock: Clock,
-) : PushGateway {
+) : PushGateway, LiveActivityGateway {
     private val log = LoggerFactory.getLogger(javaClass)
     private val settings = properties.push.apns
     override val platform = PushPlatform.IOS
@@ -74,6 +74,31 @@ class ApnsPushGateway(
         }
     }
 
+    override fun sendLiveActivity(token: String, environment: String, payload: String, priority: Int): PushResult {
+        val host = if (environment == "sandbox") SANDBOX else PRODUCTION
+        val request =
+            HttpRequest.newBuilder(URI("https://$host/3/device/$token"))
+                .timeout(Duration.ofSeconds(15))
+                .header("authorization", "bearer ${token()}")
+                .header("apns-topic", liveActivityTopic())
+                .header("apns-push-type", "liveactivity")
+                .header("apns-priority", priority.toString())
+                .POST(HttpRequest.BodyPublishers.ofString(payload))
+                .build()
+        return try {
+            val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+            interpret(response.statusCode(), response.body())
+        } catch (error: IOException) {
+            log.warn("APNs injoignable : {}", error.message)
+            PushResult.RETRY
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            PushResult.RETRY
+        }
+    }
+
+    fun liveActivityTopic() = "${settings.topic}.push-type.liveactivity"
+
     fun payload(message: PushMessageEntity): String {
         val payload =
             buildMap<String, Any?> {
@@ -83,6 +108,7 @@ class ApnsPushGateway(
                         "alert" to mapOf("title" to message.title, "body" to message.body.take(BODY_LIMIT)),
                         "sound" to "default",
                         "thread-id" to (message.transactionId?.let { "session-$it" } ?: message.type),
+                        "content-available" to 1,
                     ),
                 )
                 put("type", message.type)

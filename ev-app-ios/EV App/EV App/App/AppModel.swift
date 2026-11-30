@@ -43,9 +43,11 @@ final class AppModel {
     let push = PushCoordinator()
     let guestOrders = GuestOrderStore()
     let location = LocationProvider()
+    let liveActivities = LiveActivityCoordinator()
+    let widgets = WidgetBridge()
 
     private let keychain = KeychainStore(service: "fr.codetics.evapp.session")
-    private var hasBootstrapped = false
+    private var bootstrapTask: Task<Void, Never>?
 
     var principal: AppPrincipal? {
         if case .signedIn(let principal) = account { return principal }
@@ -58,9 +60,16 @@ final class AppModel {
 
     var components: WorkspaceComponents? { workspace?.components }
 
+    /// Connects to the server once. Later callers, such as Siri intents that launch the app
+    /// in the background, wait for that first connection instead of starting another.
     func bootstrap() async {
-        guard !hasBootstrapped else { return }
-        hasBootstrapped = true
+        if let bootstrapTask { return await bootstrapTask.value }
+        let task = Task { await connectBundled() }
+        bootstrapTask = task
+        await task.value
+    }
+
+    private func connectBundled() async {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-demoAccount") {
             await startDemo(signIn: !ProcessInfo.processInfo.arguments.contains("-demoGuest"))
@@ -76,7 +85,7 @@ final class AppModel {
     }
 
     func retryConnection() async {
-        hasBootstrapped = false
+        bootstrapTask = nil
         launch = .checking
         await bootstrap()
     }
@@ -137,6 +146,7 @@ final class AppModel {
         await stations.reload()
         await charging.refresh()
         await push.requestAuthorization()
+        await liveActivities.registerStartToken()
     }
 
     func refreshPrincipal() async {
@@ -150,6 +160,7 @@ final class AppModel {
     }
 
     func signOut(everywhere: Bool = false) async {
+        await liveActivities.endAll()
         await push.unregister()
         if everywhere {
             try? await api?.signOutEverywhere()
@@ -160,6 +171,7 @@ final class AppModel {
     }
 
     func deleteAccount() async throws {
+        await liveActivities.endAll()
         await push.unregister()
         try await api?.deleteAccount()
         forgetSession()
@@ -181,6 +193,13 @@ final class AppModel {
     }
 
     func handle(url: URL) {
+        if let link = ChargeLink(url: url) {
+            switch link {
+            case .charge: openNotification(transactionId: nil)
+            case .session(let id): openNotification(transactionId: id)
+            }
+            return
+        }
         guard let portal = configuration?.portalURL else { return }
         if case .success(let link) = QRCodeParser.parse(url.absoluteString, portalURL: portal) {
             pendingPortalLink = link
