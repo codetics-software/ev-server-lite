@@ -14,4 +14,6 @@ interface PushDeviceRepository : StoreRepository<PushDeviceEntity, String> {
     fun existsByTenantIdAndUserId(tenantId: UUID, userId: UUID): Boolean
 
     fun deleteAllByUserId(userId: UUID)
+
+    fun findAllByPlatform(platform: String): List<PushDeviceEntity>
 }

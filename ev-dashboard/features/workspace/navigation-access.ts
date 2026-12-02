@@ -17,9 +17,13 @@ export function navigationFor(user: User, components: Components) {
 }
 
 export function homeFor(user: User) {
+  if (user.role === "MANAGER") {
+    return "/fleet";
+  }
   return user.role === "DRIVER" ? "/transactions" : "/";
 }
 
 export function sectionLabel(section: Section, user: User) {
-  return t(user.role === "DRIVER" && section.driverLabel ? section.driverLabel : section.label);
+  const own = user.role === "DRIVER" || user.role === "MANAGER";
+  return t(own && section.driverLabel ? section.driverLabel : section.label);
 }

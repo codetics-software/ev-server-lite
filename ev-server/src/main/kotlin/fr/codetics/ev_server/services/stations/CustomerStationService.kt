@@ -16,7 +16,6 @@ import fr.codetics.ev_server.models.entities.TenantEntity
 import fr.codetics.ev_server.models.entities.TransactionEntity
 import fr.codetics.ev_server.models.organization.SiteAreaData
 import fr.codetics.ev_server.models.organization.SiteData
-import fr.codetics.ev_server.models.people.UserRole
 import fr.codetics.ev_server.models.stations.ConnectorResponse
 import fr.codetics.ev_server.models.stations.CustomerEvseLink
 import fr.codetics.ev_server.models.stations.CustomerStationResponse
@@ -80,7 +79,7 @@ class CustomerStationService(
             own,
             when {
                 user == null -> null
-                user.role != UserRole.DRIVER -> null
+                !user.role.selfScoped -> null
                 else -> siteUsers.findAllByKeyTenantIdAndKeyUserId(tenant.id, user.id).map { it.key.siteId }.toSet()
             },
         )
@@ -97,7 +96,7 @@ class CustomerStationService(
                 site?.data?.public == true ||
                 snapshot.links[station.key.stationId].orEmpty().isNotEmpty()
         }
-        if (user.role != UserRole.DRIVER) return true
+        if (!user.role.selfScoped) return true
         return site == null || !site.data.accessControl || site.id in snapshot.allowedSites.orEmpty()
     }
 

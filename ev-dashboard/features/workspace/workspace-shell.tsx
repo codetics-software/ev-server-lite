@@ -33,7 +33,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const current = visible.find((item) => item.id === section);
   const known = sections.some((item) => item.id === section);
   const redirect =
-    user && !workspaceLoading && !current && section === "overview" && user.role === "DRIVER";
+    user &&
+    !workspaceLoading &&
+    !current &&
+    section === "overview" &&
+    (user.role === "DRIVER" || user.role === "MANAGER");
 
   useEffect(() => {
     if (error instanceof ApiError && error.status === 401) {

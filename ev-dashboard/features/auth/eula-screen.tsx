@@ -17,6 +17,7 @@ import type { User } from "@/lib/api-types";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { homeFor } from "@/features/workspace/navigation-access";
 import { AuthIntro } from "./auth-intro";
 import { t } from "@/lib/i18n";
 
@@ -34,7 +35,7 @@ export function EulaScreen() {
     setFailure("");
     try {
       await api("auth/eula/accept", { method: "POST" });
-      router.replace(user?.role === "DRIVER" ? "/transactions" : "/");
+      router.replace(user ? homeFor(user) : "/");
     } catch (problem) {
       setFailure(errorMessage(problem, t("Impossible d’enregistrer votre acceptation.")));
       setPending(false);
@@ -103,7 +104,7 @@ export function EulaScreen() {
                   </Button>
                 ) : (
                   <Link
-                    href={user.role === "DRIVER" ? "/transactions" : "/"}
+                    href={homeFor(user)}
                     className={buttonVariants()}
                   >
                     {t("Retour à la supervision")}

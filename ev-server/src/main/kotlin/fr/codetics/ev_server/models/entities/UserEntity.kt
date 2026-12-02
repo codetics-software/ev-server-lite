@@ -34,4 +34,9 @@ class UserEntity(
     var stripeCustomerId: String? = null,
     var deletedAt: Instant? = null,
     var inactivityNotifiedAt: Instant? = null,
+    /** Line manager (B2B): a MANAGER follows the charging of the employees who report to them. */
+    var managerId: UUID? = null,
+    var costCenter: String? = null,
+    /** Payroll number, carried into the payroll and tax exports. */
+    var employeeNumber: String? = null,
 )

@@ -56,12 +56,16 @@ class AccountCars(
         ensure(input.data["userId"] == null || input.data["userId"] == user.id.toString()) {
             msg("cars.personal_vehicle_owner")
         }
-        return input.copy(data = input.data + ("userId" to user.id.toString()))
+        // Drivers only manage their own cars: fleet vehicles are managed by the company.
+        return input.copy(
+            data = input.data + mapOf("userId" to user.id.toString(), "ownership" to "PERSONAL", "usage" to null),
+        )
     }
 
     private fun requireOwned(user: AppPrincipal, id: UUID) {
         val car = organization.find(user.tenantId, "cars", id, CarData::class.java)
         if (car == null || car.data.userId != user.id) throw NotFound(msg("cars.not_found"))
+        ensure(!car.data.companyCar()) { msg("cars.company_vehicle_managed") }
     }
 
     private fun setDefault(user: AppPrincipal, id: UUID) {

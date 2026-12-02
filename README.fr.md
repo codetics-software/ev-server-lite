@@ -154,6 +154,8 @@ Chaque espace active ses modules dans **Espace client** : organisation, tarifs, 
 - **Recharge intelligente** : partage de la puissance d’une zone entre les sessions, avec minimum de 6 A, consommation des équipements et profils OCPP `TxProfile`.
 - **Équipements** : relevés Schneider, GreenCom, IoThink, Lacroix, WIT ou envoi direct par jeton.
 - **Itinérance OCPI 2.1.1** : publication des sites, tarifs, sessions et relevés, commandes à distance, autorisation des badges partenaires, envois et récupérations manuels.
+- **Flottes d’entreprise (B2B)** : rôle gestionnaire de flotte limité à son équipe, recharges par salarié et par véhicule (travail, domicile, public), analyse de l’usage et export CSV, réattribution d’un badge en une étape avec historique des titulaires pour les RH.
+- **Aide à la fiscalité française** : éléments de paie (avantage en nature, remboursement de la recharge au domicile), abattements des véhicules de fonction, TVA mensuelle et électricité trimestrielle des points publics, avec exports et sources datées.
 - **Notifications, statistiques et journal** : courriels selon les préférences de chaque utilisateur, statistiques mensuelles exportables, journal filtrable.
 
 Les tâches planifiées signalent les bornes hors ligne et ferment les sessions abandonnées. Elles purgent aussi les historiques selon `app.retention`.
@@ -215,6 +217,7 @@ Les commandes sont persistées et suivies jusqu’à la réponse ou au dépassem
 | Prise en charge d’OCPP 2.0.1 | [docs/ocpp-2.0.1.md](docs/ocpp-2.0.1.md) |
 | Bornes en `wss://` (TLS) | [docs/ocpp-wss.md](docs/ocpp-wss.md) (en anglais) |
 | Observabilité (OpenTelemetry) | [docs/observability.md](docs/observability.md) (en anglais) |
+| Flotte d’entreprise et fiscalité française | [docs/flotte-et-fiscalite.md](docs/flotte-et-fiscalite.md) |
 | Tableau de bord | [ev-dashboard/README.md](ev-dashboard/README.md) |
 | Application iOS | [ev-app-ios/README.md](ev-app-ios/README.md) |
 | Application Android | [ev-app-android/README.md](ev-app-android/README.md) |

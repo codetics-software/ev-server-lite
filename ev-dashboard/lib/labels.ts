@@ -6,6 +6,7 @@ const roles: Record<UserRole, string> = {
   OPERATOR: "Exploitant",
   VIEWER: "Lecteur",
   DRIVER: "Conducteur",
+  MANAGER: "Gestionnaire de flotte",
 };
 
 export const roleLabels = translated(roles);

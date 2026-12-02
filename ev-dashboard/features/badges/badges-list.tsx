@@ -20,6 +20,7 @@ import { ToneBadge } from "@/features/shared/status-badge";
 import { useAction } from "@/features/shared/use-action";
 import { usePaged } from "@/features/shared/use-paged";
 import {
+  canReassignBadges,
   canWrite,
   isAdmin,
   useComponent,
@@ -31,6 +32,7 @@ import { IconDots, IconTag, IconTrash } from "@tabler/icons-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { BadgeForm } from "./badge-form";
+import { BadgeHistoryDialog, BadgeReassignDialog } from "./badge-reassign";
 import type { Badge } from "./badge-types";
 import { t } from "@/lib/i18n";
 
@@ -61,6 +63,9 @@ export function BadgesList({
   const [editing, setEditing] = useState<Badge | null | undefined>();
   const [assigning, setAssigning] = useState<Badge | null>(null);
   const [assignee, setAssignee] = useState("");
+  const [reassigning, setReassigning] = useState<Badge | null>(null);
+  const [history, setHistory] = useState<Badge | null>(null);
+  const reassign = canReassignBadges(user);
   const action = useAction();
 
   const columns: Column<Badge>[] = [
@@ -204,6 +209,14 @@ export function BadgesList({
                       <DropdownMenuGroup>
                         <DropdownMenuItem onClick={() => setEditing(badge)}>
                           {t("Modifier")}
+                        </DropdownMenuItem>
+                        {badge.user_id && reassign && (
+                          <DropdownMenuItem onClick={() => setReassigning(badge)}>
+                            {t("Réattribuer à un autre salarié")}
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem onClick={() => setHistory(badge)}>
+                          {t("Historique des titulaires")}
                         </DropdownMenuItem>
                         {badge.user_id ? (
                           <DropdownMenuItem
@@ -408,6 +421,12 @@ export function BadgesList({
           </Button>
         </div>
       </FormDialog>
+      <BadgeReassignDialog
+        badge={reassigning}
+        onClose={() => setReassigning(null)}
+        onDone={list.refresh}
+      />
+      <BadgeHistoryDialog badge={history} onClose={() => setHistory(null)} />
     </section>
   );
 }

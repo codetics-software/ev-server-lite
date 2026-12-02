@@ -15,6 +15,10 @@ export type ManagedUser = {
   default_car_id?: string | null;
   site_count?: number;
   eula_accepted?: boolean;
+  manager_id?: string | null;
+  manager_name?: string | null;
+  cost_center?: string | null;
+  employee_number?: string | null;
 };
 
 export type UserInError = { user: ManagedUser; errors: string[] };

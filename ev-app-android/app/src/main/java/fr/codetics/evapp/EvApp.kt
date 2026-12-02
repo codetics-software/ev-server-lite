@@ -27,10 +27,20 @@ class EvApp : Application() {
                     NotificationManager.IMPORTANCE_HIGH,
                 )
             )
+        // Running sessions: updated every minute, silently. A Live Update may not use IMPORTANCE_MIN.
+        getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_CHARGING_LIVE,
+                    getString(R.string.live_update_channel),
+                    NotificationManager.IMPORTANCE_LOW,
+                )
+            )
     }
 
     companion object {
         const val CHANNEL_CHARGING = "charging"
+        const val CHANNEL_CHARGING_LIVE = "charging_live"
         lateinit var instance: EvApp
             private set
 

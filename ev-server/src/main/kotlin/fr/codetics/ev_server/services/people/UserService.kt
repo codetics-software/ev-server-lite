@@ -109,7 +109,9 @@ class UserService(
 
     private fun responses(tenant: UUID, accounts: List<UserEntity>): List<UserResponse> {
         val counts = siteUsers.findAllByKeyTenantId(tenant).groupingBy { it.key.userId }.eachCount()
-        return accounts.map { UserResponse.from(it, counts[it.id] ?: 0, EULA_VERSION) }
+        val managers =
+            users.findAllByTenantIdAndIdIn(tenant, accounts.mapNotNull { it.managerId }.toSet()).associate { it.id to it.displayName }
+        return accounts.map { UserResponse.from(it, counts[it.id] ?: 0, EULA_VERSION, it.managerId?.let(managers::get)) }
     }
 
     fun find(user: AppPrincipal, id: UUID): UserResponse = responses(user.tenantId, listOf(account(user.tenantId, id))).first()
@@ -119,6 +121,7 @@ class UserService(
 
     fun create(body: UserInput, user: AppPrincipal): CreatedUser {
         validateUser(body.email, body.name, body.phone, body.locale)
+        validateEmployment(user.tenantId, null, body)
 
         val created =
             db.atomic {
@@ -135,6 +138,9 @@ class UserService(
                             enabled = body.enabled,
                             phone = body.phone?.trim()?.ifBlank { null },
                             locale = body.locale ?: I18n.locale().language,
+                            managerId = body.managerId,
+                            costCenter = body.costCenter?.trim()?.ifBlank { null },
+                            employeeNumber = body.employeeNumber?.trim()?.ifBlank { null },
                         )
                     ).also { db.flush() }
                 assignAutomaticSites(account)
@@ -165,6 +171,7 @@ class UserService(
         ensure(id != user.id || (body.enabled && body.role == UserRole.ADMIN)) {
             msg("users.cannot_demote_self")
         }
+        validateEmployment(user.tenantId, id, body)
 
         return db.atomic {
             val account = account(user.tenantId, id)
@@ -174,6 +181,9 @@ class UserService(
             account.enabled = body.enabled
             account.phone = body.phone?.trim()?.ifBlank { null }
             body.locale?.let { account.locale = it }
+            account.managerId = body.managerId
+            account.costCenter = body.costCenter?.trim()?.ifBlank { null }
+            account.employeeNumber = body.employeeNumber?.trim()?.ifBlank { null }
             users.save(account)
             accessTokens.deleteAllByUserId(id)
             db.audit(user.tenantId, user.id.toString(), "USER_UPDATE", id.toString())
@@ -242,9 +252,9 @@ class UserService(
                 val errors = buildList {
                     if (!account.emailVerified) add("UNVERIFIED")
                     if (!account.enabled) add("DISABLED")
-                    if (account.role == UserRole.DRIVER && account.id !in withBadge) add("NO_BADGE")
+                    if (account.role.selfScoped && account.id !in withBadge) add("NO_BADGE")
                     if ((account.lastLoginAt ?: account.createdAt).isBefore(inactiveBefore)) add("INACTIVE")
-                    if (billing && account.role == UserRole.DRIVER && account.stripeCustomerId == null) add("NO_PAYMENT_METHOD")
+                    if (billing && account.role.selfScoped && account.stripeCustomerId == null) add("NO_PAYMENT_METHOD")
                 }
                 if (errors.isEmpty()) null else account to errors
             }
@@ -255,7 +265,10 @@ class UserService(
     fun export(user: AppPrincipal) =
         Csv.download(
             "utilisateurs",
-            listOf("email", "nom", "role", "actif", "verifie", "telephone", "langue", "cree_le", "derniere_connexion", "badges"),
+            listOf(
+                "email", "nom", "role", "actif", "verifie", "telephone", "langue", "cree_le", "derniere_connexion", "badges",
+                "matricule", "centre_de_cout", "responsable",
+            ),
             queries.list<UserEntity>(conditions(user.tenantId, UserFilter()), Sort.by("displayName")).asSequence().map { account ->
                 listOf(
                     account.email,
@@ -268,6 +281,9 @@ class UserService(
                     account.createdAt,
                     account.lastLoginAt,
                     chargingTokens.findAllByKeyTenantIdAndUserId(user.tenantId, account.id).joinToString(" ") { it.key.uid },
+                    account.employeeNumber,
+                    account.costCenter,
+                    account.managerId?.let { users.findByTenantIdAndId(user.tenantId, it)?.email },
                 )
             },
         )
@@ -285,7 +301,18 @@ class UserService(
                 val name = (row["name"] ?: row["nom"]).orEmpty().trim().ifBlank { email }
                 val role = (row["role"] ?: row["rôle"]).orEmpty().trim().uppercase().ifBlank { "DRIVER" }
                 val badge = (row["badge"] ?: row["uid"]).orEmpty().trim()
+                val employeeNumber = (row["matricule"] ?: row["employeenumber"])?.trim()?.ifBlank { null }
+                val costCenter = (row["centre_de_cout"] ?: row["costcenter"])?.trim()?.ifBlank { null }
+                val managerEmail = (row["responsable"] ?: row["manager"])?.trim()?.lowercase()?.ifBlank { null }
                 validateUser(email, name, null, null)
+                ensure(costCenter == null || costCenter.length <= 100) { msg("users.cost_center_too_long") }
+                ensure(employeeNumber == null || employeeNumber.length <= 50) { msg("users.employee_number_too_long") }
+                val manager =
+                    managerEmail?.let {
+                        users.findByTenantIdAndEmail(user.tenantId, it)
+                            ?.takeIf { found -> found.deletedAt == null && found.role in setOf(UserRole.MANAGER, UserRole.ADMIN) }
+                            ?: throw fr.codetics.ev_server.core.InvalidRequest(msg("users.manager_invalid"))
+                    }
                 val parsedRole =
                     runCatching { UserRole.valueOf(role) }.getOrNull()
                         ?: throw fr.codetics.ev_server.core.InvalidRequest(msg("users.import.unknown_role", role))
@@ -296,7 +323,17 @@ class UserService(
                         return@atomic
                     }
                     val account =
-                        users.save(UserEntity(tenantId = user.tenantId, email = email, displayName = name, role = parsedRole)).also {
+                        users.save(
+                            UserEntity(
+                                tenantId = user.tenantId,
+                                email = email,
+                                displayName = name,
+                                role = parsedRole,
+                                managerId = manager?.id,
+                                costCenter = costCenter,
+                                employeeNumber = employeeNumber,
+                            )
+                        ).also {
                             db.flush()
                         }
                     if (badge.isNotEmpty()) {
@@ -401,6 +438,23 @@ class UserService(
             db.audit(user.tenantId, user.id.toString(), "PROFILE_UPDATE", user.id.toString())
         }
         return find(user, user.id)
+    }
+
+    /** A manager must be an active MANAGER or ADMIN of the workspace, and reporting lines never loop. */
+    private fun validateEmployment(tenant: UUID, id: UUID?, body: UserInput) {
+        ensure(body.costCenter == null || body.costCenter.length <= 100) { msg("users.cost_center_too_long") }
+        ensure(body.employeeNumber == null || body.employeeNumber.length <= 50) { msg("users.employee_number_too_long") }
+        val managerId = body.managerId ?: return
+        ensure(managerId != id) { msg("users.manager_self") }
+        val manager = users.findByTenantIdAndId(tenant, managerId)?.takeIf { it.deletedAt == null && it.enabled }
+        ensure(manager != null && manager.role in setOf(UserRole.MANAGER, UserRole.ADMIN)) { msg("users.manager_invalid") }
+        var next = manager?.managerId
+        var depth = 0
+        while (next != null && depth < 50) {
+            ensure(next != id) { msg("users.manager_cycle") }
+            next = users.findByTenantIdAndId(tenant, next)?.managerId
+            depth += 1
+        }
     }
 
     private fun validateUser(email: String, name: String, phone: String?, locale: String?) {

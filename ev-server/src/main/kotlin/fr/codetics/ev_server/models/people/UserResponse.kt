@@ -24,9 +24,13 @@ data class UserResponse(
     val defaultCarId: UUID? = null,
     val siteCount: Int = 0,
     val eulaAccepted: Boolean = false,
+    val managerId: UUID? = null,
+    val managerName: String? = null,
+    val costCenter: String? = null,
+    val employeeNumber: String? = null,
 ) {
     companion object {
-        fun from(user: UserEntity, sites: Int = 0, eulaVersion: String? = null) =
+        fun from(user: UserEntity, sites: Int = 0, eulaVersion: String? = null, managerName: String? = null) =
             UserResponse(
                 user.id,
                 user.email,
@@ -42,6 +46,10 @@ data class UserResponse(
                 user.defaultCarId,
                 sites,
                 eulaVersion != null && user.eulaVersion == eulaVersion,
+                user.managerId,
+                managerName,
+                user.costCenter,
+                user.employeeNumber,
             )
     }
 }

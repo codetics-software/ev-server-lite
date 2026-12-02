@@ -7,6 +7,10 @@ data class UserInput(
     val enabled: Boolean = true,
     val phone: String? = null,
     val locale: String? = null,
+    /** Line manager (a MANAGER or an ADMIN of the workspace). */
+    val managerId: java.util.UUID? = null,
+    val costCenter: String? = null,
+    val employeeNumber: String? = null,
 )
 
 data class ProfileInput(val name: String, val phone: String? = null, val locale: String? = null)

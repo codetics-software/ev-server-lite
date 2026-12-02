@@ -9,8 +9,15 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.core.AuthorizationGrantType
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod
 
-class ProviderRegistry(val registrations: List<ClientRegistration>) :
+/**
+ * The configured sign-in providers. A provider whose client secret changes over time (Sign in with Apple)
+ * is given as a supplier, so every sign-in reads the current secret.
+ */
+class ProviderRegistry(private val suppliers: List<() -> ClientRegistration>) :
     ClientRegistrationRepository, Iterable<ClientRegistration> {
+    val registrations: List<ClientRegistration>
+        get() = suppliers.map { it() }
+
     override fun findByRegistrationId(registrationId: String): ClientRegistration? {
         return registrations.find { registration -> registration.registrationId == registrationId }
     }
@@ -33,7 +40,7 @@ class OAuthProviders {
     fun providers(environment: Environment): ProviderRegistry {
         val publicUrl = requireNotNull(environment.getProperty("app.public-url")).trimEnd('/')
         val registrations =
-            listOfNotNull(
+            listOfNotNull<() -> ClientRegistration>(
                 buildProvider(
                     environment,
                     "google",
@@ -45,23 +52,49 @@ class OAuthProviders {
                         token = "https://oauth2.googleapis.com/token",
                         keys = "https://www.googleapis.com/oauth2/v3/certs",
                     ),
-                ),
-                microsoft(environment, publicUrl),
-                buildProvider(
-                    environment,
-                    "apple",
-                    publicUrl,
-                    listOf("openid", "email", "name"),
-                    ProviderEndpoints(
-                        issuer = "https://appleid.apple.com",
-                        authorization = "https://appleid.apple.com/auth/authorize",
-                        token = "https://appleid.apple.com/auth/token",
-                        keys = "https://appleid.apple.com/auth/keys",
-                    ),
-                ),
+                )?.let { registration -> { registration } },
+                microsoft(environment, publicUrl)?.let { registration -> { registration } },
+                apple(environment, publicUrl),
             )
 
         return ProviderRegistry(registrations)
+    }
+
+    /**
+     * Sign in with Apple. With APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY the server signs its own
+     * client secret and renews it; a fixed APPLE_CLIENT_SECRET still works but expires after six months at most.
+     */
+    private fun apple(environment: Environment, publicUrl: String): (() -> ClientRegistration)? {
+        val clientId = environment.getProperty("APPLE_CLIENT_ID")
+        if (clientId.isNullOrBlank()) return null
+        val endpoints =
+            ProviderEndpoints(
+                issuer = "https://appleid.apple.com",
+                authorization = "https://appleid.apple.com/auth/authorize",
+                token = "https://appleid.apple.com/auth/token",
+                keys = "https://appleid.apple.com/auth/keys",
+            )
+        val scopes = listOf("openid", "email", "name")
+        val privateKey = environment.getProperty("APPLE_PRIVATE_KEY")
+        if (privateKey.isNullOrBlank()) {
+            val registration = requireNotNull(buildProvider(environment, "apple", publicUrl, scopes, endpoints))
+            return { registration }
+        }
+        val signer =
+            AppleClientSecret(
+                teamId = requireNotNull(environment.getProperty("APPLE_TEAM_ID")) { "APPLE_TEAM_ID est requis avec APPLE_PRIVATE_KEY." },
+                keyId = requireNotNull(environment.getProperty("APPLE_KEY_ID")) { "APPLE_KEY_ID est requis avec APPLE_PRIVATE_KEY." },
+                clientId = clientId,
+                privateKey = privateKey,
+            )
+        var cached: Pair<String, ClientRegistration>? = null
+        return {
+            val secret = signer.current()
+            cached?.takeIf { it.first == secret }?.second
+                ?: requireNotNull(buildProvider(environment, "apple", publicUrl, scopes, endpoints, secret)).also {
+                    cached = secret to it
+                }
+        }
     }
 
     private fun microsoft(environment: Environment, publicUrl: String): ClientRegistration? {
@@ -99,6 +132,7 @@ class OAuthProviders {
         publicUrl: String,
         scopes: List<String>,
         endpoints: ProviderEndpoints,
+        signedSecret: String? = null,
     ): ClientRegistration? {
         val clientId = environment.getProperty("${id.uppercase()}_CLIENT_ID")
 
@@ -107,9 +141,10 @@ class OAuthProviders {
         }
 
         val secret =
-            requireNotNull(environment.getProperty("${id.uppercase()}_CLIENT_SECRET")) {
-                "Le secret client du fournisseur $id est manquant."
-            }
+            signedSecret
+                ?: requireNotNull(environment.getProperty("${id.uppercase()}_CLIENT_SECRET")) {
+                    "Le secret client du fournisseur $id est manquant."
+                }
         require(secret.isNotBlank())
         val authentication =
             if (id == "apple") {

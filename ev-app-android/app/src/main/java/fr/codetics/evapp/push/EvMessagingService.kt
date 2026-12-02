@@ -26,6 +26,11 @@ class EvMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         model.scope.launch { model.charging.refresh() }
+        // Live updates are data messages: they reach the app even in the background, every minute of a session.
+        LiveSession.from(message.data)?.let {
+            LiveUpdateNotifier(this).show(it)
+            return
+        }
         val notification = message.notification ?: return
         val transaction = message.data["transaction_id"]
         val intent =

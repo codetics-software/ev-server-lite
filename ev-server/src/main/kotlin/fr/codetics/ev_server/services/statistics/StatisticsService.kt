@@ -6,7 +6,6 @@ import fr.codetics.ev_server.core.ensure
 import fr.codetics.ev_server.core.msg
 import fr.codetics.ev_server.models.entities.StationKey
 import fr.codetics.ev_server.models.entities.TransactionEntity
-import fr.codetics.ev_server.models.people.UserRole
 import fr.codetics.ev_server.models.sessions.ChargingSessionResponse
 import fr.codetics.ev_server.persistence.Condition
 import fr.codetics.ev_server.persistence.Queries
@@ -68,7 +67,7 @@ class StatisticsService(
 
     fun years(user: AppPrincipal): List<Int> {
         val first =
-            if (user.role == UserRole.DRIVER) {
+            if (user.role.selfScoped) {
                 queries.list<TransactionEntity>(listOf(eq("tenantId", user.tenantId), eq("userId", user.id)), Sort.by("startedAt"), 1).firstOrNull()
             } else {
                 transactions.findFirstByTenantIdOrderByStartedAtAsc(user.tenantId)
@@ -85,7 +84,7 @@ class StatisticsService(
         val from = LocalDate.of(filter.year, 1, 1).atStartOfDay(zone).toInstant()
         val to = LocalDate.of(filter.year + 1, 1, 1).atStartOfDay(zone).toInstant()
         val conditions = mutableListOf<Condition>(eq("tenantId", user.tenantId), atLeast("startedAt", from), before("startedAt", to))
-        val userId = if (user.role == UserRole.DRIVER) user.id else filter.userId
+        val userId = if (user.role.selfScoped) user.id else filter.userId
         userId?.let { conditions += eq("userId", it) }
         filter.siteId?.let { conditions += eq("siteId", it) }
         filter.siteAreaId?.let { conditions += eq("siteAreaId", it) }

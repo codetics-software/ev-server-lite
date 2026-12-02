@@ -67,6 +67,45 @@ class FcmPushGateway(
             PushResult.RETRY
         }
 
+    /**
+     * Sends a data-only message (no system notification): the app turns it into its own ongoing notification.
+     * A collapse key keeps only the latest update of a session waiting on a phone that is offline.
+     */
+    fun sendData(device: PushDeviceEntity, data: Map<String, String>, collapseKey: String): PushResult =
+        try {
+            val request =
+                HttpRequest.newBuilder(URI("https://fcm.googleapis.com/v1/projects/$projectId/messages:send"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("authorization", "Bearer ${token()}")
+                    .header("content-type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(dataPayload(device, data, collapseKey)))
+                    .build()
+            val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+            if (response.statusCode() == 401) accessToken = null
+            interpret(response.statusCode(), response.body())
+        } catch (error: IOException) {
+            log.warn("FCM injoignable : {}", error.message)
+            PushResult.RETRY
+        } catch (error: IllegalStateException) {
+            log.warn("FCM non autorisé : {}", error.message)
+            PushResult.RETRY
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            PushResult.RETRY
+        }
+
+    fun dataPayload(device: PushDeviceEntity, data: Map<String, String>, collapseKey: String): String =
+        json.writeValueAsString(
+            mapOf(
+                "message" to
+                    mapOf(
+                        "token" to device.token,
+                        "data" to data,
+                        "android" to mapOf("priority" to "HIGH", "collapse_key" to collapseKey, "ttl" to "120s"),
+                    )
+            )
+        )
+
     fun payload(device: PushDeviceEntity, message: PushMessageEntity): String {
         val data =
             buildMap<String, String> {

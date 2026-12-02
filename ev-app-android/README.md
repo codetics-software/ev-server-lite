@@ -9,6 +9,7 @@ Application client Kotlin et Jetpack Compose (Android 8.0, API 26, minimum) du s
 - Recharge par QR code, avec un badge ou sans compte (paiement par carte, remboursement du solde).
 - QR code d’un autre opérateur : le conducteur choisit entre le site de l’opérateur et l’application, qui retrouve la borne par son identifiant EVSE (`FR*ABC*E12345*1`), lu dans le lien ou saisi à la main.
 - Suivi de la charge en temps réel, historique, statistiques, données de comptage signées.
+- Charge en cours dans une notification permanente, même application fermée : le serveur envoie toutes les 60 secondes un message FCM de données (`session_live_update`, puis `session_live_ended`). Sur Android 16, la notification est promue en *Live Update* (`ProgressStyle`, état de charge, chronomètre, texte court dans la barre d’état). Sur les versions précédentes, elle reste une notification permanente classique.
 - Lecture NFC d’une carte et vérification sur le compte, activation d’une carte commandée.
 - Passe Google Wallet, notifications FCM, véhicules et charge automatique, factures, moyens de paiement, suppression du compte.
 - Android Auto (catégorie recharge) : bornes proches, filtre des bornes disponibles, connecteurs, itinéraire, suivi et arrêt de la charge.

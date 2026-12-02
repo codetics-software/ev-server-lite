@@ -82,12 +82,12 @@ class ChargingSessionController(private val sessions: ChargingSessionService) {
         sessions.consumptions(user, id)
 
     @PostMapping("/start")
-    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR','DRIVER')")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR','DRIVER','MANAGER')")
     fun start(@RequestBody input: SessionStartInput, @AuthenticationPrincipal user: AppPrincipal) =
         sessions.start(user, input)
 
     @PostMapping("/{id}/stop")
-    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR','DRIVER')")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR','DRIVER','MANAGER')")
     fun stop(@PathVariable id: Int, @AuthenticationPrincipal user: AppPrincipal) =
         sessions.stop(user, id)
 

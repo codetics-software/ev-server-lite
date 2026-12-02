@@ -77,6 +77,10 @@ data class SiteData(
     val autoUserAssignment: Boolean = false,
     val public: Boolean = false,
     val timezone: String = "Europe/Paris",
+    /** The charging point is at an employee's home (company car charged at home): its sessions are reimbursed. */
+    val employeeHomeUserId: UUID? = null,
+    /** Price of a kWh paid by the employee at home, VAT included, used for the reimbursement. */
+    val homeElectricityPriceKwh: BigDecimal? = null,
 ) : RecordData {
     override fun validate() {
         text(address, msg("field.address"))
@@ -85,9 +89,15 @@ data class SiteData(
         country(country)
         coordinates(latitude, longitude)
         ensure(runCatching { ZoneId.of(timezone) }.isSuccess) { msg("records.time_zone") }
+        positive(homeElectricityPriceKwh, msg("field.home_electricity_price"), BigDecimal(10))
+        ensure(employeeHomeUserId == null || !public) { msg("records.home_site_not_public") }
     }
 
-    override fun references() = listOf(Reference("companies", companyId, msg("field.company")))
+    override fun references() =
+        listOfNotNull(
+            Reference("companies", companyId, msg("field.company")),
+            employeeHomeUserId?.let { Reference("users", it, msg("field.user")) },
+        )
 
     fun zone(): ZoneId = ZoneId.of(timezone)
 }
@@ -192,9 +202,26 @@ data class CarData(
     val default: Boolean = false,
     val carConnectorId: UUID? = null,
     val carConnectorMeterId: String? = null,
+    /** PERSONAL: the employee's own car. COMPANY: a fleet vehicle; [userId] is then the driver it is assigned to. */
+    val ownership: String = "PERSONAL",
+    /** For a company car: FUNCTION (véhicule de fonction, personal use allowed), SERVICE or POOL. */
+    val usage: String? = null,
+    /** BEV (100 % electric) or PHEV (plug-in hybrid): French tax rules differ. */
+    val energy: String = "BEV",
+    val costCenter: String? = null,
+    /** Date the car was made available to its driver (French benefit-in-kind rules depend on it). */
+    val availableSince: java.time.LocalDate? = null,
+    /** The model meets the environmental score of the bonus écologique (70 % benefit abatement since 2025). */
+    val ecoScoreEligible: Boolean? = null,
 ) : RecordData {
+    fun companyCar() = ownership == "COMPANY"
+
     override fun validate() {
         text(carConnectorMeterId, msg("field.connector_vehicle_id"), 100)
+        ensure(ownership in setOf("PERSONAL", "COMPANY")) { msg("records.car_ownership") }
+        ensure(usage == null || (companyCar() && usage in setOf("FUNCTION", "SERVICE", "POOL"))) { msg("records.car_usage") }
+        ensure(energy in setOf("BEV", "PHEV")) { msg("records.car_energy") }
+        text(costCenter, msg("field.cost_center"), 100)
         ensure(vin == null || vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))) {
             msg("records.vin")
         }

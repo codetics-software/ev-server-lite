@@ -6,6 +6,7 @@ import cards from "./messages/cards";
 import cars from "./messages/cars";
 import charging from "./messages/charging";
 import common from "./messages/common";
+import fleet from "./messages/fleet";
 import labels from "./messages/labels";
 import logs from "./messages/logs";
 import notifications from "./messages/notifications";
@@ -33,6 +34,7 @@ export const catalog: Messages = {
   ...cars,
   ...charging,
   ...common,
+  ...fleet,
   ...labels,
   ...logs,
   ...notifications,

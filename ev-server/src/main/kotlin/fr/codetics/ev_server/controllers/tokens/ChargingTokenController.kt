@@ -3,6 +3,7 @@ package fr.codetics.ev_server.controllers.tokens
 import fr.codetics.ev_server.core.AppPrincipal
 import fr.codetics.ev_server.models.tokens.TokenAssignment
 import fr.codetics.ev_server.models.tokens.TokenInput
+import fr.codetics.ev_server.models.tokens.TokenReassignment
 import fr.codetics.ev_server.services.tokens.ChargingTokenService
 import java.util.UUID
 import org.springframework.security.access.prepost.PreAuthorize
@@ -54,6 +55,19 @@ class ChargingTokenController(private val tokens: ChargingTokenService) {
         @RequestBody input: TokenAssignment,
         @AuthenticationPrincipal user: AppPrincipal,
     ) = tokens.assign(user, uid, input.userId)
+
+    /** HR and fleet managers hand a badge over to another employee; a MANAGER only within their team. */
+    @PostMapping("/{uid}/reassign")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR','MANAGER')")
+    fun reassign(
+        @PathVariable uid: String,
+        @RequestBody input: TokenReassignment,
+        @AuthenticationPrincipal user: AppPrincipal,
+    ) = tokens.reassign(user, uid, input)
+
+    @GetMapping("/{uid}/history")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR','VIEWER','MANAGER')")
+    fun history(@PathVariable uid: String, @AuthenticationPrincipal user: AppPrincipal) = tokens.history(user, uid)
 
     @PostMapping("/{uid}/unassign")
     @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")

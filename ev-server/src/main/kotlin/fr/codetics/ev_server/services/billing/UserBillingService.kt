@@ -226,7 +226,7 @@ class UserBillingService(
     }
 
     fun invoices(user: AppPrincipal, userId: UUID?, status: String?, offset: Int, limit: Int): PageResponse<InvoiceResponse> {
-        val target = if (user.role == UserRole.DRIVER) user.id else userId
+        val target = if (user.role.selfScoped) user.id else userId
         val request = pageRequest(offset, limit, Sort.by(Sort.Direction.DESC, "createdAt"))
         val page =
             when {
@@ -241,7 +241,7 @@ class UserBillingService(
 
     private fun invoice(user: AppPrincipal, id: UUID): InvoiceEntity {
         val invoice = invoices.findByTenantIdAndId(user.tenantId, id) ?: throw NotFound(msg("billing.invoice_not_found"))
-        if (user.role == UserRole.DRIVER && invoice.userId != user.id) throw NotFound(msg("billing.invoice_not_found"))
+        if (user.role.selfScoped && invoice.userId != user.id) throw NotFound(msg("billing.invoice_not_found"))
         return invoice
     }
 

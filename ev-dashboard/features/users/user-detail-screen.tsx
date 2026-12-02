@@ -165,7 +165,7 @@ export function UserDetailScreen({ id }: { id: string }) {
         <TabsContent value="notifications" className="pt-4">
           <NotificationPreferences
             path={`users/${user.id}/notifications`}
-            staff={user.role !== "DRIVER"}
+            staff={!["DRIVER", "MANAGER"].includes(user.role)}
           />
         </TabsContent>
         {components.billing && (

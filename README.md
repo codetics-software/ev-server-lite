@@ -41,6 +41,8 @@ Charge point operators, installers, integrators, energy suppliers, local authori
 - **Smart charging**: power shared across sessions in an area, with a 6 A minimum, building consumption and OCPP `TxProfile` profiles.
 - **Energy assets**: Schneider, GreenCom, IoThink, Lacroix, WIT or direct push by token.
 - **OCPI 2.1.1 roaming**: locations, tariffs, sessions and CDRs, remote commands and partner badge authorization.
+- **Company fleets (B2B)**: fleet manager role scoped to their team, charging per employee and per vehicle (workplace, home, public), usage analytics and CSV export, one-step badge reassignment with holder history for HR.
+- **French taxation aid**: payroll items (benefit in kind, home charging reimbursement), company car allowances, monthly VAT and quarterly public charge point electricity, with exports and dated sources.
 - **Notifications, statistics and audit log** per workspace and per user.
 - **White-label mobile apps**: native [iOS](ev-app-ios/README.md) and [Android](ev-app-android/README.md) apps configured with `BRAND_NAME`, `API_URL`, `PORTAL_URL` and `WORKSPACE_SLUG`, published under your own developer accounts.
 
@@ -130,6 +132,7 @@ The detailed guides are written in French.
 | OCPP 2.0.1 support | [docs/ocpp-2.0.1.md](docs/ocpp-2.0.1.md) |
 | Stations over `wss://` (TLS) | [docs/ocpp-wss.md](docs/ocpp-wss.md) |
 | Observability (OpenTelemetry) | [docs/observability.md](docs/observability.md) |
+| Company fleets and French taxation | [docs/flotte-et-fiscalite.md](docs/flotte-et-fiscalite.md) |
 | Web dashboard | [ev-dashboard/README.md](ev-dashboard/README.md) |
 | iOS app | [ev-app-ios/README.md](ev-app-ios/README.md) |
 | Android app | [ev-app-android/README.md](ev-app-android/README.md) |

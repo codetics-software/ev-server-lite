@@ -57,6 +57,15 @@ export const pickerSources = {
       description: text(row.email),
     }),
   },
+  /** Employees the reader may follow: the team of a fleet manager, everyone for staff. */
+  employees: {
+    path: "fleet/employees",
+    toOption: (row: Row) => ({
+      value: text(row.id),
+      label: text(row.display_name) || text(row.email),
+      description: [text(row.email), text(row.employee_number)].filter(Boolean).join(" · "),
+    }),
+  },
   tokens: {
     path: "tokens",
     toOption: (row: Row) => ({

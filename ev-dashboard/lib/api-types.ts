@@ -1,6 +1,7 @@
-export type UserRole = "ADMIN" | "OPERATOR" | "VIEWER" | "DRIVER";
+export type UserRole = "ADMIN" | "OPERATOR" | "VIEWER" | "DRIVER" | "MANAGER";
 export const userRoles = [
   "DRIVER",
+  "MANAGER",
   "VIEWER",
   "OPERATOR",
   "ADMIN",

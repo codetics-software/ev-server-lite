@@ -17,7 +17,6 @@ import fr.codetics.ev_server.models.entities.StationEntity
 import fr.codetics.ev_server.models.entities.StationKey
 import fr.codetics.ev_server.models.entities.TransactionEntity
 import fr.codetics.ev_server.models.organization.PricingData
-import fr.codetics.ev_server.models.people.UserRole
 import fr.codetics.ev_server.models.sessions.ChargingSessionResponse
 import fr.codetics.ev_server.models.sessions.ConsumptionPoint
 import fr.codetics.ev_server.models.sessions.SessionInError
@@ -108,7 +107,7 @@ class ChargingSessionService(
     fun conditions(user: AppPrincipal, filter: SessionFilter): List<Condition> {
         ensure(filter.search.length <= 200) { msg("validation.search_too_long") }
         val conditions = mutableListOf<Condition>(eq("tenantId", user.tenantId))
-        val userId = if (user.role == UserRole.DRIVER) user.id else filter.userId
+        val userId = if (user.role.selfScoped) user.id else filter.userId
         userId?.let { conditions += eq("userId", it) }
         when (filter.status) {
             "active" -> conditions += present("stoppedAt", false)
@@ -148,7 +147,7 @@ class ChargingSessionService(
 
     fun session(user: AppPrincipal, id: Int): TransactionEntity {
         val transaction = sessions.findByTenantIdAndId(user.tenantId, id) ?: throw NotFound(msg("sessions.not_found"))
-        if (user.role == UserRole.DRIVER && transaction.userId != user.id) {
+        if (user.role.selfScoped && transaction.userId != user.id) {
             throw NotFound(msg("sessions.not_found"))
         }
         return transaction
@@ -255,7 +254,7 @@ class ChargingSessionService(
         val token =
             tokens.findById(ChargingTokenKey(user.tenantId, input.tokenUid)).orElse(null)
                 ?: throw NotFound(msg("tokens.not_found"))
-        if (user.role == UserRole.DRIVER && token.userId != user.id) {
+        if (user.role.selfScoped && token.userId != user.id) {
             throw ResponseStatusException(HttpStatus.FORBIDDEN, msg("sessions.badge_not_yours"))
         }
         ensure(token.enabled) { msg("tokens.disabled") }

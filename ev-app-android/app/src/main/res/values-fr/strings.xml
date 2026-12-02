@@ -384,4 +384,7 @@
     <string name="widget_refresh">Actualiser</string>
     <string name="widget_connector">Connecteur %1$d</string>
     <string name="widget_updated_at">Mis à jour à %1$s</string>
+    <string name="live_update_channel">Recharge en direct</string>
+    <string name="live_update_charging">Recharge en cours à %1$s</string>
+    <string name="live_update_finished">Recharge terminée à %1$s</string>
 </resources>

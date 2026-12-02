@@ -154,14 +154,20 @@ export function SiteForm({ record, onSaved, defaults }: FormProps) {
       accessControl: dataField(record, "accessControl") === true,
       autoUserAssignment: dataField(record, "autoUserAssignment") === true,
       public: dataField(record, "public") === true,
+      employeeHomeUserId: asText(dataField(record, "employeeHomeUserId")),
+      homeElectricityPriceKwh: asText(dataField(record, "homeElectricityPriceKwh")),
     },
     validationLogic: revalidateLogic(),
     onSubmit: ({ value }) => {
-      const { name, latitude, longitude, ...data } = value;
+      const { name, latitude, longitude, employeeHomeUserId, homeElectricityPriceKwh, ...data } =
+        value;
       return submit(name, {
         ...data,
+        public: employeeHomeUserId ? false : data.public,
         latitude: toNumber(latitude),
         longitude: toNumber(longitude),
+        employeeHomeUserId: employeeHomeUserId || undefined,
+        homeElectricityPriceKwh: employeeHomeUserId ? toNumber(homeElectricityPriceKwh) : undefined,
       });
     },
   });
@@ -279,6 +285,37 @@ export function SiteForm({ record, onSaved, defaults }: FormProps) {
               />
             )}
           </form.Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.Field name="employeeHomeUserId">
+              {(field) => (
+                <FormPicker
+                  field={field}
+                  source="users"
+                  label={t("Domicile du salarié (facultatif)")}
+                  description={t(
+                    "Borne installée chez un salarié : ses recharges sont comptées au domicile pour la paie.",
+                  )}
+                />
+              )}
+            </form.Field>
+            <form.Field
+              name="homeElectricityPriceKwh"
+              validators={{ onDynamic: rules(optionalNumber(0, 10, t("Valeur invalide."))) }}
+            >
+              {(field) => (
+                <FormText
+                  field={field}
+                  label={t("Prix du kWh payé par le salarié (€ TTC)")}
+                  description={t(
+                    "Sert à calculer le remboursement justifié de la recharge au domicile.",
+                  )}
+                  type="number"
+                  min={0}
+                  step="0.0001"
+                />
+              )}
+            </form.Field>
+          </div>
         </FieldSet>
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(submitting) => <FormFooter error={error} submitting={submitting} />}

@@ -1,6 +1,8 @@
 import type { ComponentKey, UserRole } from "@/lib/api-types";
 import {
   IconActivity,
+  IconCalculator,
+  IconCarSuv,
   IconBell,
   IconBuilding,
   IconBuildingFactory2,
@@ -28,7 +30,8 @@ import {
 } from "@tabler/icons-react";
 
 const STAFF: readonly UserRole[] = ["ADMIN", "OPERATOR", "VIEWER"];
-const EVERYONE: readonly UserRole[] = ["ADMIN", "OPERATOR", "VIEWER", "DRIVER"];
+const EVERYONE: readonly UserRole[] = ["ADMIN", "OPERATOR", "VIEWER", "DRIVER", "MANAGER"];
+const FLEET: readonly UserRole[] = ["ADMIN", "OPERATOR", "VIEWER", "MANAGER"];
 const ADMIN: readonly UserRole[] = ["ADMIN"];
 const OPERATIONS: readonly UserRole[] = ["ADMIN", "OPERATOR"];
 
@@ -131,6 +134,13 @@ export const sections: readonly Section[] = [
     icon: IconUsers,
     roles: ADMIN,
   },
+  {
+    id: "fleet",
+    label: "Flotte et salariés",
+    group: "Utilisateurs",
+    icon: IconCarSuv,
+    roles: FLEET,
+  },
   { id: "tokens", label: "Badges", group: "Utilisateurs", icon: IconTag, roles: STAFF },
   {
     id: "card-orders",
@@ -165,6 +175,13 @@ export const sections: readonly Section[] = [
     icon: IconFileInvoice,
     roles: EVERYONE,
     component: "billing",
+  },
+  {
+    id: "fiscal",
+    label: "Fiscalité France",
+    group: "Facturation",
+    icon: IconCalculator,
+    roles: STAFF,
   },
   {
     id: "billing",

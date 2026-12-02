@@ -8,7 +8,7 @@ La connexion par mot de passe exige l’identifiant de l’espace client. Les se
 
 Les nouveaux mots de passe utilisent PBKDF2. La vérification d’anciens mots de passe BCrypt reste disponible. Les liens de vérification d’adresse et de réinitialisation sont utilisables une seule fois pendant trente minutes.
 
-Les rôles administrateur, exploitant, lecteur et conducteur sont distincts des rôles de marché OCPI. Les utilisateurs et espaces désactivés sont contrôlés à chaque authentification. Une modification des droits, une déconnexion globale ou une réinitialisation du mot de passe révoque les sessions concernées.
+Les rôles administrateur, exploitant, lecteur, gestionnaire de flotte et conducteur sont distincts des rôles de marché OCPI. Les utilisateurs et espaces désactivés sont contrôlés à chaque authentification. Une modification des droits, une déconnexion globale ou une réinitialisation du mot de passe révoque les sessions concernées.
 
 La création publique d’un espace exige `WORKSPACE_SIGNUP_ENABLED=true`, l’activation des courriels et un serveur SMTP. Le compte administrateur créé doit vérifier son adresse avant la connexion. L’inscription libre de conducteurs est distincte : elle exige `SIGNUP_ENABLED=true` et l’espace cible `PUBLIC_TENANT`.
 
@@ -18,13 +18,15 @@ La création publique d’un espace exige `WORKSPACE_SIGNUP_ENABLED=true`, l’a
 | --- | --- | --- |
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `/login/oauth2/code/google` |
 | Microsoft | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` | `/login/oauth2/code/microsoft` |
-| Apple | `APPLE_CLIENT_ID`, `APPLE_CLIENT_SECRET` | `/login/oauth2/code/apple` |
+| Apple | `APPLE_CLIENT_ID`, puis `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (ou `APPLE_CLIENT_SECRET`) | `/login/oauth2/code/apple` |
 
 Enregistrez l’adresse de retour complète sous `APP_PUBLIC_URL` chez chaque fournisseur. Un fournisseur non configuré n’apparaît pas à la connexion. Spring Security contrôle l’état OAuth ainsi que la signature, l’émetteur, l’audience, la validité et le nonce des jetons OIDC. Google et Microsoft utilisent PKCE.
 
 Microsoft exige l’identifiant UUID d’un annuaire Entra précis. Une identité Microsoft sans adresse électronique vérifiée doit être associée depuis un compte déjà authentifié.
 
-Le secret client Apple est un JWT signé avec votre clé ES256, votre équipe Apple, votre identifiant de clé et votre identifiant de service. Conservez la clé privée hors du dépôt et renouvelez le JWT avant expiration. Configurez une adresse de retour HTTPS, `COOKIE_SECURE=true` et `OAUTH_COOKIE_SAME_SITE=none` pour le cookie temporaire OAuth : Apple renvoie une requête POST depuis un autre site. Le profil HTTP local ne valide pas ce parcours Apple réel.
+Le secret client Apple est un JWT signé ES256 qui expire au plus tard après six mois. Avec `APPLE_TEAM_ID` (10 caractères), `APPLE_KEY_ID` (10 caractères) et `APPLE_PRIVATE_KEY`, le serveur signe lui-même ce JWT, valable 150 jours, et le renouvelle tous les 30 jours. `APPLE_PRIVATE_KEY` contient la clé `.p8` au format PEM (les `\n` sont acceptés) ou le chemin du fichier. Conservez-la hors du dépôt. Un `APPLE_CLIENT_SECRET` fixe reste accepté si ces trois variables sont absentes, mais vous devez alors le renouveler avant expiration. Apple n’envoie le nom de l’utilisateur qu’à la première connexion, dans le champ `user` du formulaire : le serveur le lit pour remplir le profil. Configurez une adresse de retour HTTPS, `COOKIE_SECURE=true` et `OAUTH_COOKIE_SAME_SITE=none` pour le cookie temporaire OAuth : Apple renvoie une requête POST depuis un autre site. Le profil HTTP local ne valide pas ce parcours Apple réel.
+
+Les applications mobiles iOS et Android se connectent aujourd’hui par adresse et mot de passe uniquement : la connexion Apple, Google ou Microsoft n’y est pas encore proposée.
 
 ## Association d’un compte externe
 

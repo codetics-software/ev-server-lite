@@ -148,7 +148,7 @@ function ReportForm({
         <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
           <form.Field name="stationId">
             {(field) =>
-              user.role === "DRIVER" ? (
+              user.role === "DRIVER" || user.role === "MANAGER" ? (
                 <FormText field={field} label={t("Borne concernée (facultatif)")} maxLength={100} />
               ) : (
                 <FormPicker

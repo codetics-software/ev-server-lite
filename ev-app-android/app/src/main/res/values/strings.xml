@@ -385,4 +385,7 @@
     <string name="widget_refresh">Refresh</string>
     <string name="widget_connector">Connector %1$d</string>
     <string name="widget_updated_at">Updated at %1$s</string>
+    <string name="live_update_channel">Charging live</string>
+    <string name="live_update_charging">Charging at %1$s</string>
+    <string name="live_update_finished">Charging finished at %1$s</string>
 </resources>

@@ -2,7 +2,7 @@
 
 import { FieldGroup } from "@/components/ui/field";
 import { FormFooter } from "@/features/shared/form-footer";
-import { FormSelect, FormSwitch, FormText } from "@/features/shared/form-fields";
+import { FormPicker, FormSelect, FormSwitch, FormText } from "@/features/shared/form-fields";
 import { notify } from "@/features/shared/use-action";
 import { api, errorMessage } from "@/lib/api";
 import { userRoles } from "@/lib/api-types";
@@ -33,6 +33,9 @@ export function UserForm({
       enabled: user?.enabled ?? true,
       phone: user?.phone ?? "",
       locale: user?.locale ?? "fr",
+      managerId: user?.manager_id ?? "",
+      costCenter: user?.cost_center ?? "",
+      employeeNumber: user?.employee_number ?? "",
     },
     validationLogic: revalidateLogic(),
     onSubmit: async ({ value }) => {
@@ -49,6 +52,9 @@ export function UserForm({
               enabled: value.enabled,
               phone: value.phone.trim() || undefined,
               locale: value.locale || undefined,
+              managerId: value.managerId || undefined,
+              costCenter: value.costCenter.trim() || undefined,
+              employeeNumber: value.employeeNumber.trim() || undefined,
             }),
           },
         );
@@ -110,6 +116,25 @@ export function UserForm({
           </form.Field>
           <form.Field name="locale">
             {(field) => <FormSelect field={field} label={t("Langue")} options={localeOptions} />}
+          </form.Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <form.Field name="managerId">
+            {(field) => (
+              <FormPicker
+                field={field}
+                label={t("Responsable")}
+                source="users"
+                fallbackLabel={user?.manager_name ?? undefined}
+                description={t("Gestionnaire de flotte ou administrateur qui suit ses recharges.")}
+              />
+            )}
+          </form.Field>
+          <form.Field name="costCenter" validators={{ onDynamic: rules(maxLength(100)) }}>
+            {(field) => <FormText field={field} label={t("Centre de coût")} maxLength={100} />}
+          </form.Field>
+          <form.Field name="employeeNumber" validators={{ onDynamic: rules(maxLength(50)) }}>
+            {(field) => <FormText field={field} label={t("Matricule")} maxLength={50} />}
           </form.Field>
         </div>
         <form.Field name="enabled">

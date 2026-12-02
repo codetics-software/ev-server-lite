@@ -89,6 +89,19 @@ class FcmPushGatewayTests {
     }
 
     @Test
+    fun `la mise a jour en direct Android est un message de donnees sans notification systeme`() {
+        val device = PushDeviceEntity(token = "android-token-" + "x".repeat(40), platform = PushPlatform.ANDROID)
+        val payload =
+            mapper.readTree(gateway.dataPayload(device, mapOf("type" to "session_live_update", "energy_kwh" to "12.5"), "session-42"))
+        val message = payload.path("message")
+        assertTrue(message.path("notification").isMissingNode)
+        assertEquals("session_live_update", message.path("data").path("type").asText())
+        assertEquals("12.5", message.path("data").path("energy_kwh").asText())
+        assertEquals("session-42", message.path("android").path("collapse_key").asText())
+        assertEquals("HIGH", message.path("android").path("priority").asText())
+    }
+
+    @Test
     fun `les reponses FCM sont interpretees`() {
         fun error(status: Int, code: String, text: String = "") =
             """{"error":{"code":$status,"message":"$text","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"$code"}]}}"""
