@@ -103,10 +103,7 @@ export function EulaScreen() {
                     {pending ? t("Enregistrement…") : t("J’accepte les conditions")}
                   </Button>
                 ) : (
-                  <Link
-                    href={homeFor(user)}
-                    className={buttonVariants()}
-                  >
+                  <Link href={homeFor(user)} className={buttonVariants()}>
                     {t("Retour à la supervision")}
                   </Link>
                 )}

@@ -1,5 +1,7 @@
 # EV Supervision Lite : supervision de bornes de recharge open source (OCPP 1.6 et OCPP 2.0.1)
 
+**Un logiciel pour exploiter votre propre réseau de bornes de recharge pour véhicules électriques.** Il connecte les bornes, permet de les suivre et de les piloter depuis un tableau de bord web, et permet aux conducteurs de lancer une recharge et de la payer depuis une application mobile ou en scannant un QR code.
+
 [![Tests](https://github.com/codetics-software/ev-server-lite/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/codetics-software/ev-server-lite/actions/workflows/tests.yml)
 [![Test results](https://img.shields.io/endpoint?url=https%3A%2F%2Fcodetics-software.github.io%2Fev-server-lite%2Fbadges%2Ftests.json)](https://codetics-software.github.io/ev-server-lite/reports/)
 [![Server coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fcodetics-software.github.io%2Fev-server-lite%2Fbadges%2Fserver-coverage.json)](https://codetics-software.github.io/ev-server-lite/reports/server/index.html)
@@ -18,7 +20,67 @@ Le produit couvre les bornes et connecteurs, les commandes OCPP 1.6 et 2.0.1, le
 
 Applications conducteurs : [iOS](ev-app-ios/README.md) et [Android](ev-app-android/README.md). Règles de licence pour les agents et outils d’IA : [AGENTS.md](AGENTS.md).
 
+![Vue d’ensemble du réseau dans le tableau de bord](screenshots/02-reseau-ordinateur.png)
+
+## Ce que fait le logiciel
+
+Seule, une borne ne fait que délivrer du courant. Pour savoir si elle fonctionne, qui recharge, combien facturer, ou pour la démarrer et l’arrêter à distance, elle doit être reliée à un serveur de supervision, appelé **CSMS** (*charging station management system*). Les bornes dialoguent avec lui en **OCPP**, le protocole ouvert pris en charge par la quasi-totalité des bornes du marché.
+
+EV Supervision Lite est ce serveur, avec le tableau de bord et les applications construits autour :
+
+| Pour qui | Ce qu’il apporte |
+| --- | --- |
+| **Opérateurs, installateurs, intégrateurs, collectivités** | Un tableau de bord web avec l’état en direct de chaque borne et connecteur, les commandes à distance, la configuration et le micrologiciel, les tarifs, les sessions, les paiements, les statistiques et le journal d’activité. Chaque client dispose de son propre espace isolé. |
+| **Conducteurs** | Des applications iOS et Android, avec CarPlay et Android Auto, pour trouver une borne, lancer une recharge, la suivre en direct, l’arrêter, payer et obtenir ses factures. Sans compte, le conducteur scanne le QR code de la borne et paie par carte avec Stripe. |
+| **Entreprises avec une flotte** | La recharge par salarié et par véhicule (travail, domicile, public), des rapports d’usage et des exports de paie et de fiscalité. |
+| **Partenaires d’itinérance** | OCPI 2.1.1, pour que les conducteurs d’autres réseaux rechargent sur vos bornes. |
+
+## Contenu du dépôt
+
+| Dossier | Composant | Technologies |
+| --- | --- | --- |
+| [`ev-server/`](ev-server) | Serveur CSMS : point d’accès OCPP des bornes, API REST, tarifs et facturation, Stripe, itinérance OCPI | Kotlin, Spring Boot, PostgreSQL ou MongoDB |
+| [`ev-dashboard/`](ev-dashboard/README.md) | Tableau de bord des exploitants et portail public de paiement par QR code | Next.js, TypeScript |
+| [`ev-app-ios/`](ev-app-ios/README.md) | Application conducteur en marque blanche, avec CarPlay, widgets et Live Activities | Swift, SwiftUI |
+| [`ev-app-android/`](ev-app-android/README.md) | Application conducteur en marque blanche, avec Android Auto | Kotlin, Jetpack Compose |
+| [`deploy/`](deploy) | Configurations Docker Compose, Kubernetes, Caddy et nginx | |
+| [`docs/`](docs) | Guides d’architecture, de déploiement, OCPP et marque blanche | |
+
+## Captures d’écran
+
+<table>
+  <tr>
+    <td width="50%"><img src="screenshots/04-detail-borne.png" alt="Envoi d’une commande OCPP à une borne depuis le tableau de bord"></td>
+    <td width="50%"><img src="screenshots/03-bornes.png" alt="Liste des bornes dans le tableau de bord"></td>
+  </tr>
+  <tr>
+    <td align="center">Détail d’une borne et commandes OCPP</td>
+    <td align="center">Bornes et état de connexion</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="25%"><img src="screenshots/ios/01-carte-bornes.png" alt="Application iOS : carte des bornes"></td>
+    <td width="25%"><img src="screenshots/ios/06-charge-temps-reel.png" alt="Application iOS : recharge en direct"></td>
+    <td width="25%"><img src="screenshots/android/01-carte-bornes.png" alt="Application Android : carte des bornes"></td>
+    <td width="25%"><img src="screenshots/13-portail-recharge-mobile.png" alt="Portail de paiement par QR code sur mobile"></td>
+  </tr>
+  <tr>
+    <td align="center">iOS : trouver une borne</td>
+    <td align="center">iOS : recharge en direct</td>
+    <td align="center">Android : trouver une borne</td>
+    <td align="center">Payer par QR code, sans compte</td>
+  </tr>
+</table>
+
+Toutes les captures sont dans [screenshots/](screenshots/README.md). Elles utilisent des données de démonstration.
+
 ## Sommaire
+
+- [Ce que fait le logiciel](#ce-que-fait-le-logiciel)
+- [Contenu du dépôt](#contenu-du-dépôt)
+- [Captures d’écran](#captures-décran)
 
 - [Proposer la recharge à vos clients](#proposer-la-recharge-à-vos-clients-sous-votre-marque)
 - [Fonctionnement](#fonctionnement)

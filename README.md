@@ -1,5 +1,7 @@
 # EV Supervision Lite: open-source EV charging supervision (OCPP 1.6 & OCPP 2.0.1)
 
+**Software to run your own network of electric-vehicle charging stations.** It connects the chargers, lets you watch and control them from a web dashboard, and lets drivers start a charge and pay for it from a phone app or by scanning a QR code.
+
 [![Tests](https://github.com/codetics-software/ev-server-lite/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/codetics-software/ev-server-lite/actions/workflows/tests.yml)
 [![Test results](https://img.shields.io/endpoint?url=https%3A%2F%2Fcodetics-software.github.io%2Fev-server-lite%2Fbadges%2Ftests.json)](https://codetics-software.github.io/ev-server-lite/reports/)
 [![Server coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fcodetics-software.github.io%2Fev-server-lite%2Fbadges%2Fserver-coverage.json)](https://codetics-software.github.io/ev-server-lite/reports/server/index.html)
@@ -12,14 +14,69 @@
 
 > **Accept the licence before copying.** Read the [Codetics Attribution License](LICENSE) before you download, clone or fork this repository. Downloading, cloning or forking it, in whole or in part, means you accept this licence. If you do not accept its terms, do not download, clone or fork it.
 
-EV Supervision Lite is a self-hosted **EV charging station management system (CSMS)**. It supervises charging stations over **OCPP 1.6 and OCPP 2.0.1**, and ships with a web dashboard, white-label **iOS and Android driver apps** (with CarPlay and Android Auto), public charging paid by **QR code with Stripe**, **OCPI 2.1.1 roaming** and **ISO 15118 Plug & Charge** certificates. It is built by Kevin Vavelin, [Codetics](https://codetics.fr).
-
-Charge point operators, installers, integrators, energy suppliers, local authorities and fleet managers can deploy it on their own infrastructure and offer it to their customers under their own brand. The software takes no commission on charging sessions.
-
 ![Network overview in the dashboard](screenshots/02-reseau-ordinateur.png)
+
+## What it does
+
+On its own, a charger only delivers power. To see whether it is working, who is charging, how much to bill, or to start and stop it remotely, the charger has to be connected to a back-office server. That server is called a **charging station management system (CSMS)**. Chargers talk to it over **OCPP**, the open protocol supported by almost every charger on the market.
+
+EV Supervision Lite is that server, together with the dashboard and apps built around it:
+
+| Who | What they get |
+| --- | --- |
+| **Operators, installers, integrators, local authorities** | A web dashboard with the live state of every station and connector, remote commands, configuration and firmware, tariffs, charging sessions, payments, statistics and an audit log. Each customer gets their own isolated workspace. |
+| **Drivers** | iOS and Android apps, with CarPlay and Android Auto, to find a station, start a charge, follow it live, stop it, pay and get invoices. Drivers without an account can scan the QR code on the station and pay by card with Stripe. |
+| **Companies with vehicle fleets** | Charging per employee and per vehicle (workplace, home, public), usage reports and French payroll and tax exports. |
+| **Roaming partners** | OCPI 2.1.1, so drivers from other networks can charge on your stations. |
+
+It supports **OCPP 1.6 and OCPP 2.0.1**, smart charging (sharing power across sessions), and **ISO 15118 Plug & Charge** certificates. You host it on your own servers or cloud and publish the apps under your own brand. The software takes no commission on charging sessions. It is built by Kevin Vavelin, [Codetics](https://codetics.fr).
+
+## What is in this repository
+
+| Folder | Component | Built with |
+| --- | --- | --- |
+| [`ev-server/`](ev-server) | CSMS server: OCPP WebSocket endpoint for stations, REST API, tariffs and billing, Stripe, OCPI roaming | Kotlin, Spring Boot, PostgreSQL or MongoDB |
+| [`ev-dashboard/`](ev-dashboard/README.md) | Web dashboard for operators, and the public QR code payment portal | Next.js, TypeScript |
+| [`ev-app-ios/`](ev-app-ios/README.md) | White-label driver app with CarPlay, widgets and Live Activities | Swift, SwiftUI |
+| [`ev-app-android/`](ev-app-android/README.md) | White-label driver app with Android Auto | Kotlin, Jetpack Compose |
+| [`deploy/`](deploy) | Docker Compose, Kubernetes, Caddy and nginx configuration | |
+| [`docs/`](docs) | Architecture, deployment, OCPP and white-label guides (in French) | |
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="screenshots/04-detail-borne.png" alt="Sending an OCPP command to a station from the dashboard"></td>
+    <td width="50%"><img src="screenshots/03-bornes.png" alt="List of charging stations in the dashboard"></td>
+  </tr>
+  <tr>
+    <td align="center">Station detail and remote OCPP commands</td>
+    <td align="center">Charging stations and their status</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="25%"><img src="screenshots/ios/01-carte-bornes.png" alt="iOS app: map of charging stations"></td>
+    <td width="25%"><img src="screenshots/ios/06-charge-temps-reel.png" alt="iOS app: live charging session"></td>
+    <td width="25%"><img src="screenshots/android/01-carte-bornes.png" alt="Android app: map of charging stations"></td>
+    <td width="25%"><img src="screenshots/13-portail-recharge-mobile.png" alt="QR code payment portal on a phone"></td>
+  </tr>
+  <tr>
+    <td align="center">iOS: find a station</td>
+    <td align="center">iOS: live charge</td>
+    <td align="center">Android: find a station</td>
+    <td align="center">Pay by QR code, no account</td>
+  </tr>
+</table>
+
+More in [screenshots/](screenshots/README.md). Captures use demonstration data, and the interface is shown in French.
 
 ## Contents
 
+- [What it does](#what-it-does)
+- [What is in this repository](#what-is-in-this-repository)
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [How it works](#how-it-works)
 - [OCPP 2.0.1 support](#ocpp-201-support)
