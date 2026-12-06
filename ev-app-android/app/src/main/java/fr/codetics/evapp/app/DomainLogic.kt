@@ -163,7 +163,7 @@ object ChargingPointId {
     fun isValid(value: String): Boolean = valid.matches(value.uppercase().filterNot(Char::isWhitespace))
 
     fun find(text: String): String? {
-        val decoded = runCatching { java.net.URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8) }.getOrDefault(text)
+        val decoded = runCatching { java.net.URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8.name()) }.getOrDefault(text)
         return embedded.find(decoded)?.groupValues?.get(1)?.uppercase()
     }
 

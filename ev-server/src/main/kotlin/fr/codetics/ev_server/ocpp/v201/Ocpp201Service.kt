@@ -306,7 +306,8 @@ class Ocpp201Service(
         val number = request.evseId
         val plug = ocpp.connector(station, number)
         val current = plug.status
-        val aggregate = aggregate(plug, request.connectorId, request.connectorStatus)
+        val aggregate = aggregate(plug, request.connectorId, request.connectorStatus, timestamp)
+            ?: return StatusNotificationResponse()
         val status =
             when (aggregate) {
                 ConnectorStatusEnum.Available -> "Available"
@@ -327,16 +328,29 @@ class Ocpp201Service(
         return StatusNotificationResponse()
     }
 
-    private fun aggregate(plug: ConnectorEntity, connector: Int, reported: ConnectorStatusEnum): ConnectorStatusEnum {
+    private fun aggregate(
+        plug: ConnectorEntity,
+        connector: Int,
+        reported: ConnectorStatusEnum,
+        timestamp: Instant,
+    ): ConnectorStatusEnum? {
         val states =
             plug.ocppConnectors
-                ?.let { runCatching { db.decode(it).properties().associate { (key, value) -> key to value.asText() } }.getOrNull() }
+                ?.let { runCatching { db.decode(it).properties().associate { (key, value) -> key to value } }.getOrNull() }
                 .orEmpty()
                 .toMutableMap()
-        states[connector.toString()] = reported.name
+        val key = connector.toString()
+        val previous = states[key]
+        val previousAt = when {
+            previous == null -> Instant.EPOCH
+            previous.isTextual -> plug.statusAt
+            else -> Instant.parse(previous.path("timestamp").asText())
+        }
+        if (timestamp.isBefore(previousAt)) return null
+        states[key] = db.json.valueToTree(mapOf("status" to reported.name, "timestamp" to timestamp.toString()))
         plug.ocppConnectors = db.encode(states.toSortedMap())
         connectors.save(plug)
-        val values = states.values.toSet()
+        val values = states.values.map { if (it.isTextual) it.asText() else it.path("status").asText() }.toSet()
         return when {
             "Occupied" in values -> ConnectorStatusEnum.Occupied
             "Reserved" in values -> ConnectorStatusEnum.Reserved
@@ -443,8 +457,7 @@ class Ocpp201Service(
         ocpp.connector(station, number)
         transactions.findFirstByTenantIdAndStationIdAndConnectorIdAndStoppedAtIsNull(tenant, identity, number)?.let { stale ->
             val end = if (at.isAfter(stale.startedAt)) at else stale.startedAt
-            ocpp.close(station, stale, end, stale.lastEnergyWh ?: stale.meterStartWh, "Other")
-            payments.stopped(stale)
+            ocpp.close(station, stale, end, stale.lastEnergyWh ?: stale.meterStartWh, "Other", soft = true)
             ocpp.record(station, "TRANSACTION", number, "Replaced", info = "${stale.id} → $reference")
         }
 
@@ -526,16 +539,15 @@ class Ocpp201Service(
                 ?.energyWh
         val meterStop = (final ?: transaction.lastEnergyWh ?: transaction.meterStartWh).max(transaction.meterStartWh)
         ocpp.close(station, transaction, stoppedAt, meterStop, reason?.name ?: "Local")
-        payments.stopped(transaction)
         val connector = ocpp.connector(station, transaction.connectorId)
         if (connector.status in VehicleIds.PLUGGED) {
-            ocpp.applyStatus(station, transaction.connectorId, "Finishing", "NoError", maxOf(stoppedAt, connector.statusAt))
+            ocpp.applyStatus(station, transaction.connectorId, "Finishing", "NoError", stoppedAt)
         }
     }
 
     private fun charging(station: StationEntity, transaction: TransactionEntity, state: ChargingStateEnum, at: Instant) {
         val connector = ocpp.connector(station, transaction.connectorId)
-        if (connector.status == "Faulted") return
+        if (connector.status == "Faulted" || at.isBefore(connector.statusAt)) return
         val delivered = (transaction.lastEnergyWh ?: transaction.meterStartWh) > transaction.meterStartWh
         val status =
             when (state) {
@@ -545,9 +557,7 @@ class Ocpp201Service(
                 ChargingStateEnum.EVConnected -> if (delivered) "SuspendedEV" else "Preparing"
                 ChargingStateEnum.Idle -> if (delivered) "Finishing" else "Preparing"
             }
-        if (status != connector.status) {
-            ocpp.applyStatus(station, transaction.connectorId, status, "NoError", maxOf(at, connector.statusAt))
-        }
+        ocpp.applyStatus(station, transaction.connectorId, status, "NoError", at)
     }
 
     private fun meterValues(station: StationEntity, request: MeterValuesRequest): MeterValuesResponse {

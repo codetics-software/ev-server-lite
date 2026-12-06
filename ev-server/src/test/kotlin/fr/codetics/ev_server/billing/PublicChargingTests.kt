@@ -77,6 +77,7 @@ constructor(
     private val evses: EvseService,
     private val checkout: ChargingCheckoutService,
     private val portal: PortalSessionService,
+    private val sessions: fr.codetics.ev_server.services.sessions.ChargingSessionService,
     private val webhook: StripeWebhookService,
     private val worker: ChargingPaymentWorker,
     private val ocpp: OcppService,
@@ -302,6 +303,101 @@ constructor(
         assertEquals(200L, settled.billedMinor)
         assertEquals(1800L, settled.refundedMinor)
         assertEquals(1800L, gateway.refunds[id])
+        val stopCommand = payments.findById(id).orElseThrow().stopCommandId
+        assertEquals(CommandState.CANCELLED, commands.findById(requireNotNull(stopCommand)).orElseThrow().state)
+    }
+
+    @Test
+    fun `seul le conducteur peut renouveler un arret refuse ou non confirme`() {
+        val id = create().orderId
+        pay(id)
+        val transaction = start(id).path("transactionId").intValue()
+        assertTrue(portal.read(id, access).canStop)
+        assertFalse(portal.stop(id, access).canStop)
+        fun stopCommand() = commands.findById(requireNotNull(payments.findById(id).orElseThrow().stopCommandId)).orElseThrow()
+
+        val rejected = stopCommand()
+        rejected.state = CommandState.SUCCEEDED
+        rejected.result = """{"status":"Rejected"}"""
+        commands.save(rejected)
+        assertTrue(portal.read(id, access).canStop)
+        assertNotNull(portal.read(id, access).message)
+        assertThrows(ResponseStatusException::class.java) { portal.stop(id, "b".repeat(64)) }
+        assertEquals(rejected.id, stopCommand().id)
+        worker.advance(id)
+        assertEquals(rejected.id, stopCommand().id)
+        assertFalse(gateway.refunds.containsKey(id))
+
+        assertFalse(portal.stop(id, access).canStop)
+        val accepted = stopCommand()
+        assertNotEquals(rejected.id, accepted.id)
+        portal.stop(id, access)
+        assertEquals(accepted.id, stopCommand().id)
+        accepted.state = CommandState.SUCCEEDED
+        accepted.result = """{"status":"Accepted"}"""
+        accepted.completedAt = Instant.now()
+        commands.save(accepted)
+        assertFalse(portal.read(id, access).canStop)
+
+        accepted.completedAt = Instant.now().minus(ChargingTimeouts.STOP_CONFIRMATION_WINDOW).minusSeconds(1)
+        commands.save(accepted)
+        assertTrue(portal.read(id, access).canStop)
+        portal.stop(id, access)
+        val expired = stopCommand()
+        expired.state = CommandState.TIMED_OUT
+        commands.save(expired)
+        assertTrue(portal.read(id, access).canStop)
+        assertEquals(transaction, db.decode(expired.request).path("transactionId").intValue())
+
+        call("StopTransaction", mapOf("transactionId" to transaction, "meterStop" to 5000, "timestamp" to Instant.now().toString()))
+        worker.advance(id)
+        assertEquals(PaymentState.COMPLETED, portal.read(id, access).state)
+        assertFalse(portal.read(id, access).canStop)
+        assertEquals(1800L, gateway.refunds[id])
+    }
+
+    @Test
+    fun `une cloture locale attend la fin annoncee par la borne avant le remboursement`() {
+        val id = create().orderId
+        pay(id)
+        val transaction = start(id).path("transactionId").intValue()
+        val admin = AppPrincipal(UUID.randomUUID(), tenant.id, "admin@example.test", "Administrateur", UserRole.ADMIN)
+        assertTrue(sessions.softStop(admin, transaction).softStopped)
+        worker.advance(id)
+        assertEquals(PaymentState.CHARGING, portal.read(id, access).state)
+        assertNull(portal.read(id, access).billedMinor)
+        assertNotNull(portal.read(id, access).message)
+        assertFalse(gateway.refunds.containsKey(id))
+
+        val final = mapOf("transactionId" to transaction, "meterStop" to 5000, "timestamp" to Instant.now().toString())
+        call("StopTransaction", final)
+        call("StopTransaction", final)
+        worker.advance(id)
+        worker.advance(id)
+        assertEquals(200L, portal.read(id, access).billedMinor)
+        assertEquals(1800L, gateway.refunds[id])
+    }
+
+    @Test
+    fun `un ancien montant provisoire discrepant est reserve pour verification`() {
+        val id = create().orderId
+        pay(id)
+        val transaction = start(id).path("transactionId").intValue()
+        val admin = AppPrincipal(UUID.randomUUID(), tenant.id, "admin@example.test", "Administrateur", UserRole.ADMIN)
+        sessions.softStop(admin, transaction)
+        val legacy = payments.findById(id).orElseThrow()
+        legacy.state = PaymentState.SETTLING
+        legacy.billedMinor = 50
+        payments.save(legacy)
+        worker.advance(id)
+        assertEquals(PaymentState.SETTLING, portal.read(id, access).state)
+        assertFalse(gateway.refunds.containsKey(id))
+
+        call("StopTransaction", mapOf("transactionId" to transaction, "meterStop" to 5000, "timestamp" to Instant.now().toString()))
+        worker.advance(id)
+        assertEquals(PaymentState.FAILED, portal.read(id, access).state)
+        assertNotNull(portal.read(id, access).message)
+        assertFalse(gateway.refunds.containsKey(id))
     }
 
     @Test

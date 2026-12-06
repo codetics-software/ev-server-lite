@@ -570,7 +570,6 @@ class OcppService(
         }
 
         val uid = payload.get("idTag")?.asText() ?: transaction.tokenUid
-        payments.stopped(transaction)
         return mapOf("idTagInfo" to authorize(station, uid, stopping = true).info())
     }
 
@@ -582,6 +581,7 @@ class OcppService(
         reason: String,
         soft: Boolean = false,
     ) {
+        val correcting = transaction.softStopped && !soft
         if (transaction.chargingEndedAt != null || (transaction.lastPowerW?.let { it < IDLE_W } == true)) {
             val since = transaction.lastMeterAt ?: stoppedAt
             if (stoppedAt.isAfter(since)) {
@@ -599,13 +599,19 @@ class OcppService(
         }
         transactions.save(transaction)
 
-        connectors.findById(
-            ConnectorKey(station.key.tenantId, station.key.stationId, transaction.connectorId)
-        ).ifPresent { connector ->
-            connector.currentPowerW = null
-            connector.currentSoc = null
-            connectors.save(connector)
+        if (!correcting || !transactions.existsByTenantIdAndStationIdAndConnectorIdAndStoppedAtIsNull(
+                transaction.tenantId, transaction.stationId, transaction.connectorId,
+            )
+        ) {
+            connectors.findById(
+                ConnectorKey(station.key.tenantId, station.key.stationId, transaction.connectorId)
+            ).ifPresent { connector ->
+                connector.currentPowerW = null
+                connector.currentSoc = null
+                connectors.save(connector)
+            }
         }
+        if (!soft) payments.stopped(transaction)
         events.publishEvent(TransactionStopped(station, transaction))
     }
 
@@ -652,16 +658,20 @@ class OcppService(
         val parsed = values.toList().map(MeterReadings::parse).sortedBy { it.at }
         val latest = parsed.lastOrNull() ?: return null
 
+        val active = transaction?.let { verifyTransaction(station, it, connector) }
         val plug = connector(station, connector)
-        if (plug.meterAt == null || !latest.at.isBefore(plug.meterAt)) {
+        val superseded = active?.softStopped == true &&
+            transactions.existsByTenantIdAndStationIdAndConnectorIdAndStoppedAtIsNull(
+                station.key.tenantId, station.key.stationId, connector,
+            )
+        if (!superseded && (plug.meterAt == null || !latest.at.isBefore(plug.meterAt))) {
             latest.powerW?.let { plug.currentPowerW = it }
             latest.soc?.let { plug.currentSoc = it }
             plug.meterAt = latest.at
             connectors.save(plug)
         }
 
-        if (transaction == null) return null
-        val active = verifyTransaction(station, transaction, connector)
+        if (active == null) return null
         values.forEach { reading ->
             MeterReadings.signed(reading).forEach { signed ->
                 when (signed.context) {
@@ -679,7 +689,7 @@ class OcppService(
         }
         parsed.forEach { reading ->
             reading.energyWh?.let { payments.observed(active, it, reading.at) }
-            if (active.stoppedAt == null) track(active, reading)
+            if (active.stoppedAt == null || active.softStopped) track(active, reading)
         }
         transactions.save(active)
         if (active.stoppedAt == null) {

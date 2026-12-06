@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.testTag
@@ -178,6 +179,7 @@ fun ChargeScreen() {
 }
 
 @Composable
+@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
 private fun QrCamera(onCode: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -225,6 +227,7 @@ private fun QrCamera(onCode: (String) -> Unit, modifier: Modifier = Modifier) {
 fun QrScannerScreen() {
     val model = LocalModel.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     var manualCode by rememberSaveable { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var granted by remember {
@@ -253,7 +256,7 @@ fun QrScannerScreen() {
                 errorMessage = null
                 foreign = scan
             }
-            is QrCodeParser.Scan.Rejected -> errorMessage = context.getString(scan.failure.message)
+            is QrCodeParser.Scan.Rejected -> errorMessage = resources.getString(scan.failure.message)
         }
     }
     foreign?.let { scan ->
@@ -652,7 +655,9 @@ fun GuestSessionScreen(order: GuestOrder) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(order.evseName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(paymentLabel(current.state), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        paymentExplanation(current.state)?.let {
+                        paymentExplanation(current.state)?.takeUnless {
+                            current.state == PaymentState.StopRequested && current.canStop
+                        }?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -665,7 +670,7 @@ fun GuestSessionScreen(order: GuestOrder) {
                     LabeledRow(stringResource(R.string.refunded), Formatters.minor(current.refundedMinor, current.currency))
                 }
                 current.message?.let { message -> section(stringResource(R.string.operator_information)) { TextRow(message) } }
-                if (current.state == PaymentState.Charging) {
+                if (current.canStop) {
                     section {
                         ActionRow(
                             stringResource(R.string.stop_charging),

@@ -182,7 +182,7 @@ class OcpiPublisher(
         val evses = (location["evses"] as List<Map<String, Any?>>).filter {
             mapper.parseEvse(it["uid"] as String)?.first == station.key.stationId
         }
-        db.atomic {
+        db.isolated {
             partnersToNotify.forEach { partner ->
                 if (store(partner, "locations", siteId, location)) {
                     evses.forEach { evse ->
@@ -210,7 +210,8 @@ class OcpiPublisher(
             siteId?.let(snapshot.locations::get)
                 ?: fallbackLocation(station)
         val session = mapper.session(transaction, location, "WHITELIST")
-        db.atomic {
+        db.isolated {
+            if (stopped) db.lock<PartnerEntity>(partner.id) ?: return@isolated
             store(partner, "sessions", transaction.id.toString(), session)
             enqueue(partner, "sessions", "PUT", "${prefix()}/${transaction.id}", session)
             if (stopped) {
@@ -219,8 +220,14 @@ class OcpiPublisher(
                         organization.find(transaction.tenantId, "pricing-definitions", id, PricingData::class.java)?.let(mapper::tariff)
                     }
                 val cdr = mapper.cdr(transaction, location, "WHITELIST", tariff)
-                store(partner, "cdrs", cdr["id"] as String, cdr)
-                enqueue(partner, "cdrs", "POST", "", cdr)
+                val id = cdr["id"] as String
+                val existing = objects.findById(OcpiObjectKey(partner.tenantId, partner.id, "cdrs", "SENDER", id)).orElse(null)
+                if (existing == null) {
+                    store(partner, "cdrs", id, cdr)
+                    enqueue(partner, "cdrs", "POST", "", cdr)
+                } else if (db.decode(existing.data) != db.decode(db.encode(cdr))) {
+                    db.audit(partner.tenantId, "ocpi", "OCPI_CDR_ALREADY_RECORDED", "${partner.id}/$id")
+                }
             }
         }
     }
@@ -276,6 +283,7 @@ class OcpiPublisher(
     @TransactionalEventListener(fallbackExecution = true)
     fun stopped(event: TransactionStopped) =
         safely("cdr") {
+            if (event.transaction.softStopped) return@safely
             event.transaction.id?.let(lastSessionPush::remove)
             sessionChanged(event.transaction, true)
         }

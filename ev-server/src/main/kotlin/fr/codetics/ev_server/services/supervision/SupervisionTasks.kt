@@ -30,7 +30,6 @@ import fr.codetics.ev_server.repositories.StationEventRepository
 import fr.codetics.ev_server.repositories.StationRepository
 import fr.codetics.ev_server.repositories.TransactionRepository
 import fr.codetics.ev_server.repositories.UserRepository
-import fr.codetics.ev_server.services.billing.ChargingPaymentLifecycle
 import fr.codetics.ev_server.services.notifications.NotificationService
 import java.time.Clock
 import java.time.Duration
@@ -54,7 +53,6 @@ class SupervisionTasks(
     private val users: UserRepository,
     private val notifications: NotificationService,
     private val ocpp: OcppService,
-    private val payments: ChargingPaymentLifecycle,
     private val queries: Queries,
     private val properties: AppProperties,
     private val clock: Clock,
@@ -163,10 +161,11 @@ class SupervisionTasks(
                 return@forEach
             }
             val authorization =
-                stationEvents.findFirstByTenantIdAndStationIdAndTypeAndCreatedAtAfterOrderByCreatedAtDesc(
+                stationEvents.findFirstByTenantIdAndStationIdAndTypeAndStatusAndCreatedAtAfterOrderByCreatedAtDesc(
                     key.tenantId,
                     key.stationId,
                     "AUTHORIZE",
+                    "Accepted",
                     connector.statusAt.minus(Duration.ofMinutes(10)),
                 ) ?: return@forEach
             val owner =
@@ -192,16 +191,18 @@ class SupervisionTasks(
         transactions.findAllByStoppedAtIsNull()
             .filter { (it.lastMeterAt ?: it.startedAt).isBefore(threshold) }
             .forEach { candidate ->
-                val connector =
-                    connectors.findById(ConnectorKey(candidate.tenantId, candidate.stationId, candidate.connectorId)).orElse(null)
-                if (connector != null && connector.status !in setOf("Available", "Unavailable", "Faulted")) return@forEach
                 db.atomic {
                     val station = db.lock<StationEntity>(StationKey(candidate.tenantId, candidate.stationId)) ?: return@atomic
                     val transaction = db.lock<TransactionEntity>(requireNotNull(candidate.id)) ?: return@atomic
-                    if (transaction.stoppedAt != null) return@atomic
+                    if (transaction.stoppedAt != null || !(transaction.lastMeterAt ?: transaction.startedAt).isBefore(threshold)) {
+                        return@atomic
+                    }
+                    val connector = connectors.findById(
+                        ConnectorKey(transaction.tenantId, transaction.stationId, transaction.connectorId)
+                    ).orElse(null)
+                    if (connector != null && connector.status !in setOf("Available", "Unavailable", "Faulted")) return@atomic
                     val stoppedAt = transaction.lastMeterAt?.takeIf { it.isAfter(transaction.startedAt) } ?: transaction.startedAt
                     ocpp.close(station, transaction, stoppedAt, transaction.lastEnergyWh ?: transaction.meterStartWh, "StaleSession", soft = true)
-                    payments.stopped(transaction)
                     db.audit(transaction.tenantId, "supervision", "SESSION_AUTO_CLOSE", transaction.id.toString())
                 }
             }

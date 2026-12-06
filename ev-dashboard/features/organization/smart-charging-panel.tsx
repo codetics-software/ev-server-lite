@@ -28,8 +28,17 @@ import { date, kw, number, time } from "@/lib/format";
 import { getIntlLocale, t, translated } from "@/lib/i18n";
 import { IconChartLine, IconPlayerPlay } from "@tabler/icons-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
+
+const limitStatuses = translated({
+  NOT_REQUESTED: "Limite à envoyer",
+  QUEUED: "En attente d’envoi",
+  SENT: "Réponse attendue",
+  ACCEPTED: "Limite acceptée",
+  REJECTED: "Limite refusée",
+  UNCONFIRMED: "Limite non confirmée",
+});
 
 type Plan = {
   enabled: boolean;
@@ -41,6 +50,8 @@ type Plan = {
     connector_id: number;
     transaction_id: number | null;
     limit_kw: number;
+    confirmed_limit_kw?: number | null;
+    limit_status?: keyof typeof limitStatuses;
   }[];
 };
 
@@ -194,6 +205,14 @@ export function SmartChargingPanel({
     revision,
   );
   const action = useAction();
+  const enabled = data?.enabled === true;
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const timer = setInterval(refresh, 15000);
+    return () => clearInterval(timer);
+  }, [enabled, refresh]);
   const columns: Column<Plan["allocations"][number]>[] = [
     {
       id: "station",
@@ -228,10 +247,21 @@ export function SmartChargingPanel({
     },
     {
       id: "limit",
-      header: t("Puissance allouée"),
+      header: t("Limite calculée"),
       align: "right",
       sort: (row) => row.limit_kw,
       cell: (row) => kw(row.limit_kw),
+    },
+    {
+      id: "confirmed",
+      header: t("Dernière limite acceptée"),
+      align: "right",
+      cell: (row) => kw(row.confirmed_limit_kw ?? null),
+    },
+    {
+      id: "command",
+      header: t("Réponse de la borne"),
+      cell: (row) => (row.limit_status ? limitStatuses[row.limit_status] : "—"),
     },
   ];
   return (

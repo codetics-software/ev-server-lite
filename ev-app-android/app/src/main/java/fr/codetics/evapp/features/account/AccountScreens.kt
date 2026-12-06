@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -192,7 +193,7 @@ private val profileLocales: List<Pair<String, Int>> =
 fun ProfileScreen() {
     val model = LocalModel.current
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     var name by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
     var locale by rememberSaveable { mutableStateOf("fr") }
@@ -214,7 +215,7 @@ fun ProfileScreen() {
         scope.launch {
             try {
                 action()
-                notice = context.getString(success)
+                notice = resources.getString(success)
                 errorMessage = null
             } catch (error: CancellationException) {
                 throw error

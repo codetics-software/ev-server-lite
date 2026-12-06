@@ -123,6 +123,17 @@ class OcppCommandQueue(
         }.isSuccess
     }
 
+    fun cancelQueued(tenant: UUID, station: String, id: UUID) {
+        db.atomic {
+            val command = db.lock<CommandEntity>(id)
+            if (command?.tenantId == tenant && command.stationId == station && command.state == CommandState.QUEUED) {
+                command.state = CommandState.CANCELLED
+                command.completedAt = Instant.now(clock)
+                commands.save(command)
+            }
+        }
+    }
+
     fun interrupted(station: StationIdentity) {
         db.atomic {
             commands

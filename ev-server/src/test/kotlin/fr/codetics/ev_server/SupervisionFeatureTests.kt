@@ -15,9 +15,12 @@ import fr.codetics.ev_server.models.entities.TenantEntity
 import fr.codetics.ev_server.models.entities.UserEntity
 import fr.codetics.ev_server.models.people.UserRole
 import fr.codetics.ev_server.ocpi.OcpiPublisher
+import fr.codetics.ev_server.ocpp.OcppCommandQueue
 import fr.codetics.ev_server.ocpp.OcppService
+import fr.codetics.ev_server.ocpp.StationIdentity
 import fr.codetics.ev_server.repositories.ChargingTokenRepository
 import fr.codetics.ev_server.repositories.ConnectorRepository
+import fr.codetics.ev_server.repositories.CommandRepository
 import fr.codetics.ev_server.repositories.NotificationRepository
 import fr.codetics.ev_server.repositories.OcpiObjectRepository
 import fr.codetics.ev_server.repositories.PartnerRepository
@@ -27,6 +30,7 @@ import fr.codetics.ev_server.repositories.TenantRepository
 import fr.codetics.ev_server.repositories.TransactionRepository
 import fr.codetics.ev_server.repositories.UserRepository
 import fr.codetics.ev_server.security.AccountService
+import fr.codetics.ev_server.services.smartcharging.SmartChargingService
 import fr.codetics.ev_server.services.stations.RegistrationTokenService
 import fr.codetics.ev_server.core.randomToken
 import fr.codetics.ev_server.core.sha256
@@ -38,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.data.domain.Pageable
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -87,6 +92,9 @@ constructor(
     private val passwords: PasswordEncoder,
     private val accounts: AccountService,
     private val ocpp: OcppService,
+    private val queue: OcppCommandQueue,
+    private val commands: CommandRepository,
+    private val smartCharging: SmartChargingService,
 ) {
     private lateinit var mvc: MockMvc
     private lateinit var tenant: TenantEntity
@@ -317,6 +325,68 @@ constructor(
     }
 
     @Test
+    fun `smart charging sends small reductions once and shows the station response`() {
+        val (site, area) = organization()
+        val parent = record("site-areas", "Site limit", mapOf("siteId" to site, "smartCharging" to true, "maximumPowerKw" to 20))
+        fun cap(kw: Double) {
+            val path = "/api/v1/records/site-areas/$area"
+            val current = mvc.perform(get(path).as_(admin)).andExpect(status().isOk).andReturn()
+            val revision = db.decode(current.response.contentAsString).path("revision").longValue()
+            mvc.perform(json(put(path), admin, mapOf(
+                "name" to "Parking",
+                "data" to mapOf("siteId" to site, "parentSiteAreaId" to parent, "smartCharging" to true, "maximumPowerKw" to kw),
+                "revision" to revision,
+            ))).andExpect(status().isOk)
+        }
+        fun profiles() = commands.findAllByTenantIdAndStationIdAndActionOrderByCreatedAtDesc(
+            tenant.id, "CS-1", "SetChargingProfile", Pageable.unpaged(),
+        )
+        val station = StationIdentity(tenant.id, "CS-1")
+        val route = "/api/v1/site-areas/$area/smart-charging"
+        cap(14.0)
+        mvc.perform(json(put("/api/v1/workspace/components"), admin, mapOf("smartCharging" to true)))
+            .andExpect(status().isOk)
+        chargingTokens.save(ChargingTokenEntity(ChargingTokenKey(tenant.id, "SMART-1"), driver.id))
+        call("StartTransaction", mapOf("connectorId" to 1, "idTag" to "SMART-1", "meterStart" to 0, "timestamp" to Instant.now().toString()))
+        smartCharging.compute(tenant.id)
+        smartCharging.compute(tenant.id)
+        val initial = profiles().single()
+        assertEquals(initial.id, queue.claim(station).single().id)
+        mvc.perform(get(route).as_(admin))
+            .andExpect(jsonPath("$.allocations[0].limit_status").value("SENT"))
+            .andExpect(jsonPath("$.allocations[0].confirmed_limit_kw").doesNotExist())
+        queue.complete(station, db.json.valueToTree(listOf(3, initial.id.toString(), mapOf("status" to "Accepted"))))
+        mvc.perform(get(route).as_(admin))
+            .andExpect(jsonPath("$.allocations[0].limit_status").value("ACCEPTED"))
+            .andExpect(jsonPath("$.allocations[0].confirmed_limit_kw").value(13.938))
+
+        cap(13.8)
+        smartCharging.compute(tenant.id)
+        val reduced = profiles().first()
+        assertEquals(2, profiles().size)
+        assertEquals(reduced.id, queue.claim(station).single().id)
+        queue.complete(station, db.json.valueToTree(listOf(3, reduced.id.toString(), mapOf("status" to "Rejected"))))
+        smartCharging.compute(tenant.id)
+        assertEquals(2, profiles().size)
+        mvc.perform(get(route).as_(admin))
+            .andExpect(jsonPath("$.allocations[0].limit_status").value("REJECTED"))
+            .andExpect(jsonPath("$.allocations[0].limit_kw").value(13.8))
+            .andExpect(jsonPath("$.allocations[0].confirmed_limit_kw").value(13.938))
+        mvc.perform(post("$route/trigger").with(csrf()).as_(admin))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.allocations[0].limit_status").value("QUEUED"))
+        assertEquals(3, profiles().size)
+        val retry = profiles().first()
+        assertEquals(retry.id, queue.claim(station).single().id)
+        queue.interrupted(station)
+        smartCharging.compute(tenant.id)
+        assertEquals(3, profiles().size)
+        mvc.perform(get(route).as_(admin))
+            .andExpect(jsonPath("$.allocations[0].limit_status").value("UNCONFIRMED"))
+            .andExpect(jsonPath("$.allocations[0].confirmed_limit_kw").value(13.938))
+    }
+
+    @Test
     fun `roaming tokens authorize sessions and public sites are published as locations`() {
         val (site, _) = organization(public = true)
         connectors.findById(ConnectorKey(tenant.id, "CS-1", 1)).orElse(null)
@@ -346,6 +416,8 @@ constructor(
             call("StartTransaction", mapOf("connectorId" to 1, "idTag" to "ROAM-1", "meterStart" to 0, "timestamp" to Instant.now().toString()))
                 .path("transactionId").intValue()
         assertEquals(partner.id, transactions.findById(id).orElseThrow().roamingPartnerId)
+        val session = OcpiObjectKey(tenant.id, partner.id, "sessions", "SENDER", id.toString())
+        assertEquals("ACTIVE", db.decode(objects.findById(session).orElseThrow().data).path("status").asText())
 
         val snapshot = publisher.snapshot(tenant.id)
         val location = requireNotNull(snapshot.locations[site.toString()])
@@ -353,6 +425,16 @@ constructor(
         @Suppress("UNCHECKED_CAST")
         val evses = location["evses"] as List<Map<String, Any?>>
         assertEquals("CS-1*1", evses.single()["uid"])
+
+        mvc.perform(post("/api/v1/transactions/$id/soft-stop").with(csrf()).as_(admin))
+            .andExpect(status().isOk)
+        val cdr = OcpiObjectKey(tenant.id, partner.id, "cdrs", "SENDER", "CDR-$id")
+        assertFalse(objects.existsById(cdr))
+        assertEquals("ACTIVE", db.decode(objects.findById(session).orElseThrow().data).path("status").asText())
+        call("StopTransaction", mapOf("transactionId" to id, "meterStop" to 2400, "timestamp" to Instant.now().toString()))
+        val final = db.decode(objects.findById(cdr).orElseThrow().data)
+        assertEquals(2.4, final.path("total_energy").asDouble())
+        assertEquals("COMPLETED", db.decode(objects.findById(session).orElseThrow().data).path("status").asText())
     }
 
     @Test

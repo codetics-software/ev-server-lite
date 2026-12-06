@@ -19,11 +19,12 @@ struct GuestSessionScreen: View {
     var body: some View {
         List {
             if let payment {
+                let canStop = payment.canStop ?? (payment.state == .charging)
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(order.evseName).font(.subheadline).foregroundStyle(.secondary)
                         Text(payment.state.label).font(.title3.bold())
-                        if let explanation = payment.state.explanation {
+                        if let explanation = payment.state.explanation, payment.state != .stopRequested || !canStop {
                             Text(explanation).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
@@ -37,7 +38,7 @@ struct GuestSessionScreen: View {
                 if let message = payment.message {
                     Section("Operator information") { Text(message) }
                 }
-                if payment.state == .charging {
+                if canStop {
                     Section {
                         Button("Stop charging", systemImage: "stop.circle.fill", role: .destructive) { confirmsStop = true }
                             .disabled(isStopping)

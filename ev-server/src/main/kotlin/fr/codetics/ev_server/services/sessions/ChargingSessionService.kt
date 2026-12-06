@@ -43,7 +43,6 @@ import fr.codetics.ev_server.repositories.PartnerRepository
 import fr.codetics.ev_server.repositories.StationRepository
 import fr.codetics.ev_server.repositories.TransactionRepository
 import fr.codetics.ev_server.repositories.UserRepository
-import fr.codetics.ev_server.services.billing.ChargingPaymentLifecycle
 import fr.codetics.ev_server.services.organization.Entry
 import fr.codetics.ev_server.services.organization.Organization
 import fr.codetics.ev_server.services.pricing.PricingService
@@ -77,7 +76,6 @@ class ChargingSessionService(
     private val users: UserRepository,
     private val partners: PartnerRepository,
     private val payments: ChargingPaymentRepository,
-    private val paymentLifecycle: ChargingPaymentLifecycle,
     private val meters: MeterValueRepository,
     private val stations: StationRepository,
     private val tokens: ChargingTokenRepository,
@@ -304,7 +302,6 @@ class ChargingSessionService(
                 "SoftStop",
                 soft = true,
             )
-            paymentLifecycle.stopped(transaction)
             db.audit(user.tenantId, user.id.toString(), "SESSION_SOFT_STOP", id.toString())
         }
         return find(user, id)

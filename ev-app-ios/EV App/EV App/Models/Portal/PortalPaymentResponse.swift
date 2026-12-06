@@ -16,4 +16,5 @@ nonisolated struct PortalPaymentResponse: Decodable, Sendable, Identifiable {
     let currency: String
     let transactionId: Int?
     let message: String?
+    let canStop: Bool?
 }

@@ -89,7 +89,8 @@ class ChargingPaymentLifecycle(
         order.observedEnergyWh =
             order.observedEnergyWh.max((registerWh - transaction.meterStartWh).max(BigDecimal.ZERO))
         if (
-            order.tariff().amountMinor(order.observedEnergyWh, transaction.startedAt, sampledAt) >=
+            order.state == PaymentState.CHARGING &&
+                order.tariff().amountMinor(order.observedEnergyWh, transaction.startedAt, sampledAt) >=
                 order.prepaidMinor
         ) {
             requestStop(order)
@@ -98,6 +99,7 @@ class ChargingPaymentLifecycle(
     }
 
     fun stopped(transaction: TransactionEntity) {
+        if (transaction.softStopped || transaction.stoppedAt == null) return
         val candidate =
             payments.findByTenantIdAndTransactionId(
                 transaction.tenantId,
@@ -105,22 +107,23 @@ class ChargingPaymentLifecycle(
             ) ?: return
         val order = requireNotNull(db.lock<ChargingPaymentEntity>(candidate.id))
         if (order.state !in setOf(PaymentState.CHARGING, PaymentState.STOP_REQUESTED)) return
-        val energy =
-            (requireNotNull(transaction.meterStopWh) - transaction.meterStartWh).max(
-                BigDecimal.ZERO
-            )
-        order.billedMinor =
-            order.tariff()
-                .amountMinor(energy, transaction.startedAt, requireNotNull(transaction.stoppedAt))
-                .coerceAtMost(order.prepaidMinor)
+        order.billedMinor = billedAmount(order, transaction)
         order.state = PaymentState.SETTLING
         order.updatedAt = Instant.now(clock)
+        order.stopCommandId?.let { queue.cancelQueued(order.tenantId, order.stationId, it) }
         disableToken(order)
         payments.save(order)
     }
 
+    internal fun billedAmount(order: ChargingPaymentEntity, transaction: TransactionEntity): Long {
+        val energy = (requireNotNull(transaction.meterStopWh) - transaction.meterStartWh).max(BigDecimal.ZERO)
+        return order.tariff()
+            .amountMinor(energy, transaction.startedAt, requireNotNull(transaction.stoppedAt))
+            .coerceAtMost(order.prepaidMinor)
+    }
+
     fun requestStop(order: ChargingPaymentEntity) {
-        if (order.state != PaymentState.CHARGING) return
+        check(order.state in setOf(PaymentState.CHARGING, PaymentState.STOP_REQUESTED))
         order.stopCommandId =
             queue.command(
                 order.tenantId,

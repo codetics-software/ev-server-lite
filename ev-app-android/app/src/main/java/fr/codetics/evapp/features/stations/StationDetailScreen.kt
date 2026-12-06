@@ -297,6 +297,7 @@ private fun StationPhotosSection(stationId: String) {
     var captureUri by rememberSaveable { mutableStateOf<String?>(null) }
     val preparedError = stringResource(R.string.this_image_could_not_be_prepared)
     val readError = stringResource(R.string.this_image_could_not_be_read)
+    val cameraDeniedError = stringResource(R.string.camera_access_is_turned_off_for_this_app)
 
     fun upload(bitmap: Bitmap?) {
         scope.launch {
@@ -337,7 +338,7 @@ private fun StationPhotosSection(stationId: String) {
         camera.launch(uri)
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) launchCamera() else errorMessage = context.getString(R.string.camera_access_is_turned_off_for_this_app)
+        if (granted) launchCamera() else errorMessage = cameraDeniedError
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let(::uploadUri)

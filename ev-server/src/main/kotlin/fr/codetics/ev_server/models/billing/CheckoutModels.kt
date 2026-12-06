@@ -31,4 +31,5 @@ data class PortalPaymentResponse(
     val currency: String,
     val transactionId: Int?,
     val message: String?,
+    val canStop: Boolean = state == PaymentState.CHARGING,
 )

@@ -23,6 +23,7 @@ import fr.codetics.ev_server.models.workspaces.UserBillingInput
 import fr.codetics.ev_server.ocpp.AuthorizationStatus
 import fr.codetics.ev_server.ocpp.TransactionStopped
 import fr.codetics.ev_server.persistence.Queries
+import fr.codetics.ev_server.persistence.anyOf
 import fr.codetics.ev_server.persistence.eq
 import fr.codetics.ev_server.persistence.list
 import fr.codetics.ev_server.repositories.ChargingPaymentRepository
@@ -278,7 +279,8 @@ class UserBillingService(
 
     private fun billable(transaction: TransactionEntity): Boolean {
         val current = settings(transaction.tenantId) ?: return false
-        return current.userBillingEnabled &&
+        return !transaction.softStopped &&
+            current.userBillingEnabled &&
             current.stripeAccountId != null &&
             transaction.billingStatus == "NONE" &&
             transaction.userId != null &&
@@ -292,7 +294,11 @@ class UserBillingService(
     fun worker() {
         if (!gateway.configured) return
         val pending =
-            queries.list<TransactionEntity>(listOf(eq("billingStatus", "PENDING")), Sort.by("tenantId", "userId", "startedAt"), 500)
+            queries.list<TransactionEntity>(
+                listOf(eq("billingStatus", "PENDING"), anyOf(eq("softStopped", false), eq("softStopped", null))),
+                Sort.by("tenantId", "userId", "startedAt"),
+                500,
+            )
         pending.groupBy { it.tenantId }.forEach { (tenant, sessions) ->
             val current = settings(tenant) ?: return@forEach
             if (!current.userBillingEnabled || current.stripeAccountId == null) return@forEach
@@ -327,7 +333,8 @@ class UserBillingService(
         val currency = rows.mapNotNull { it.currency }.distinct().singleOrNull() ?: "EUR"
         val draft =
             db.atomic {
-                val locked = rows.mapNotNull { db.lock<TransactionEntity>(requireNotNull(it.id)) }.filter { it.billingStatus == "PENDING" }
+                val locked = rows.mapNotNull { db.lock<TransactionEntity>(requireNotNull(it.id)) }
+                    .filter { it.billingStatus == "PENDING" && !it.softStopped }
                 if (locked.isEmpty()) return@atomic null
                 val entity =
                     invoices.save(

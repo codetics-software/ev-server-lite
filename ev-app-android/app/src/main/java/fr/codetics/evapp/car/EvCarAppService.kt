@@ -6,7 +6,6 @@
 package fr.codetics.evapp.car
 
 import android.content.Intent
-import android.net.Uri
 import android.text.SpannableString
 import android.text.Spanned
 import androidx.car.app.CarAppService
@@ -33,6 +32,7 @@ import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.validation.HostValidator
 import androidx.core.graphics.drawable.IconCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -53,6 +53,7 @@ import fr.codetics.evapp.core.Formatters
 import fr.codetics.evapp.models.ChargingSessionResponse
 import fr.codetics.evapp.models.CustomerStationResponse
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -253,7 +254,7 @@ class StationCarScreen(carContext: CarContext, model: AppModel, private val stat
                         .setOnClickListener {
                             runCatching {
                                 carContext.startCarApp(
-                                    Intent(CarContext.ACTION_NAVIGATE, Uri.parse("geo:${coordinate.latitude},${coordinate.longitude}?q=${coordinate.latitude},${coordinate.longitude}"))
+                                    Intent(CarContext.ACTION_NAVIGATE, "geo:${coordinate.latitude},${coordinate.longitude}?q=${coordinate.latitude},${coordinate.longitude}".toUri())
                                 )
                             }.onFailure {
                                 CarToast.makeText(carContext, carContext.getString(R.string.no_app_can_open_this_location), CarToast.LENGTH_LONG).show()
@@ -271,11 +272,12 @@ class StationCarScreen(carContext: CarContext, model: AppModel, private val stat
 }
 
 class SessionCarScreen(carContext: CarContext, model: AppModel) : RefreshingCarScreen(carContext, model) {
-    private var confirmsStop = false
+    private var stopConfirmationId: Int? = null
 
     override suspend fun refresh() {
         model.stations.reload()
         model.charging.refresh()
+        if (model.charging.current?.id != stopConfirmationId) stopConfirmationId = null
     }
 
     override fun onGetTemplate(): Template {
@@ -285,7 +287,7 @@ class SessionCarScreen(carContext: CarContext, model: AppModel) : RefreshingCarS
         }
         val session = model.charging.current
             ?: return message(title, carContext.getString(R.string.no_charging_in_progress), carContext.getString(R.string.your_session_appears_here_once_it_starts))
-        if (confirmsStop) return confirmation(session)
+        if (stopConfirmationId == session.id) return confirmation(session.id)
         return PaneTemplate.Builder(pane(session))
             .setHeaderAction(Action.BACK)
             .setTitle(title)
@@ -299,7 +301,7 @@ class SessionCarScreen(carContext: CarContext, model: AppModel) : RefreshingCarS
             .setIcon(carContext.icon(R.drawable.sym_ev_station))
             .build()
 
-    private fun confirmation(session: ChargingSessionResponse): Template =
+    private fun confirmation(sessionId: Int): Template =
         MessageTemplate.Builder(carContext.getString(R.string.stop_this_charging_session))
             .setTitle(carContext.getString(R.string.stop_charging))
             .setHeaderAction(Action.BACK)
@@ -308,9 +310,20 @@ class SessionCarScreen(carContext: CarContext, model: AppModel) : RefreshingCarS
                     .setTitle(carContext.getString(R.string.stop_charging))
                     .setBackgroundColor(CarColor.RED)
                     .setOnClickListener {
-                        confirmsStop = false
+                        if (stopConfirmationId != sessionId) return@setOnClickListener
+                        stopConfirmationId = null
+                        invalidate()
                         lifecycleScope.launch {
-                            runCatching { model.api?.stopSession(session.id) }
+                            val api = model.api ?: return@launch
+                            if (model.charging.current?.id != sessionId) return@launch
+                            try {
+                                api.stopSession(sessionId)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                val message = error.localizedMessage ?: carContext.getString(R.string.failed)
+                                CarToast.makeText(carContext, message, CarToast.LENGTH_LONG).show()
+                            }
                             model.charging.refresh()
                             invalidate()
                         }
@@ -321,7 +334,7 @@ class SessionCarScreen(carContext: CarContext, model: AppModel) : RefreshingCarS
                 Action.Builder()
                     .setTitle(carContext.getString(R.string.cancel))
                     .setOnClickListener {
-                        confirmsStop = false
+                        stopConfirmationId = null
                         invalidate()
                     }
                     .build()
@@ -345,7 +358,7 @@ class SessionCarScreen(carContext: CarContext, model: AppModel) : RefreshingCarS
                 .setTitle(carContext.getString(R.string.stop_charging))
                 .setBackgroundColor(CarColor.RED)
                 .setOnClickListener {
-                    confirmsStop = true
+                    stopConfirmationId = session.id
                     invalidate()
                 }
                 .build()

@@ -613,6 +613,44 @@ constructor(
     }
 
     @Test
+    fun `un ancien statut ne remplace pas le connecteur physique occupe`() {
+        call("StatusNotification", mapOf("timestamp" to at(10), "connectorStatus" to "Occupied", "evseId" to 1, "connectorId" to 2))
+        call("StatusNotification", mapOf("timestamp" to at(5), "connectorStatus" to "Available", "evseId" to 1, "connectorId" to 2))
+        call("StatusNotification", mapOf("timestamp" to at(11), "connectorStatus" to "Available", "evseId" to 1, "connectorId" to 1))
+
+        assertEquals("Preparing", connectors.findById(ConnectorKey(tenant.id, "CS-201", 1)).orElseThrow().status)
+        val (unlock, _) = dispatch("CS-201", "UnlockConnector", mapOf("connectorId" to 1), mapOf("status" to "Unlocked"))
+        assertEquals(2, unlock.payload.path("connectorId").intValue())
+    }
+
+    @Test
+    fun `un ancien evenement de transaction ne remplace pas un etat de recharge plus recent`() {
+        event("Started", 1, "Authorized", state = "EVConnected", token = "TAG-1")
+        event("Updated", 10, "ChargingStateChanged", state = "Charging")
+        event("Updated", 20, "MeterValuePeriodic", state = "Charging")
+        event("Updated", 15, "ChargingStateChanged", state = "SuspendedEV")
+
+        val plug = connectors.findById(ConnectorKey(tenant.id, "CS-201", 1)).orElseThrow()
+        assertEquals("Charging", plug.status)
+        assertEquals(Instant.parse(at(20)), plug.statusAt)
+    }
+
+    @Test
+    fun `une fin de transaction utilise les mesures recues apres la cloture locale`() {
+        event("Started", 1, "Authorized", token = "TAG-1", meters = listOf(meter(1, mapOf("value" to 1000))))
+        val id = transaction("CS-201").id
+        mvc.perform(post("/api/v1/transactions/$id/soft-stop").with(csrf()).as_(admin))
+            .andExpect(status().isOk)
+        event("Updated", 10, "MeterValuePeriodic", meters = listOf(meter(10, mapOf("value" to 2400))))
+        assertTrue(transaction("CS-201").softStopped)
+        event("Ended", 20, "EVDeparted")
+        val completed = transaction("CS-201")
+        assertFalse(completed.softStopped)
+        assertEquals(Instant.parse(at(20)), completed.stoppedAt)
+        assertEquals(0, BigDecimal(2400).compareTo(completed.meterStopWh))
+    }
+
+    @Test
     fun `les refus de traduction et de validation sont traduits`() {
         val english =
             fr.codetics.ev_server.core.I18n.with("en") {

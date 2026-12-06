@@ -119,6 +119,23 @@ class ChargingPaymentWorker(
     private fun settle(id: UUID) {
         val order = payments.findById(id).orElseThrow()
         if (order.state !in setOf(PaymentState.SETTLING, PaymentState.REFUND_PENDING)) return
+        if (order.transactionId != null) {
+            val transaction = transactions.findByTenantIdAndId(order.tenantId, requireNotNull(order.transactionId)) ?: return
+            if (transaction.softStopped || transaction.stoppedAt == null) return
+            if (order.state == PaymentState.SETTLING && order.billedMinor != lifecycle.billedAmount(order, transaction)) {
+                db.atomic {
+                    val saved = requireNotNull(db.lock<ChargingPaymentEntity>(id))
+                    if (saved.state == PaymentState.SETTLING) {
+                        saved.state = PaymentState.FAILED
+                        saved.lastError = msg("checkout.final_meter_mismatch")
+                        saved.updatedAt = Instant.now(clock)
+                        payments.save(saved)
+                        db.audit(saved.tenantId, "payments", "PAYMENT_FINAL_METER_MISMATCH", id.toString())
+                    }
+                }
+                return
+            }
+        }
         val unused = order.prepaidMinor - requireNotNull(order.billedMinor)
         val refund =
             if (unused <= 0) null

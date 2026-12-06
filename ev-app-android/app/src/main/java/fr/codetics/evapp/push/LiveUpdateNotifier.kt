@@ -65,7 +65,12 @@ class LiveUpdateNotifier(private val context: Context) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         val id = NOTIFICATION_BASE + session.transactionId
-        runCatching { manager.notify(TAG, id, build(session)) }
+        val notification = build(session)
+        try {
+            manager.notify(TAG, id, notification)
+        } catch (_: SecurityException) {
+            // Permission can be revoked between checking and posting.
+        }
     }
 
     fun build(session: LiveSession): Notification {

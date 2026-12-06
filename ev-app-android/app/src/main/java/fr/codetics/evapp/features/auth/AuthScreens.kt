@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 fun SignInEntryScreen() {
     val model = LocalModel.current
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val verificationNotice = stringResource(R.string.if_this_address_needs_verifying_an_email_has_bee)
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
@@ -94,7 +94,7 @@ fun SignInEntryScreen() {
                             scope.launch {
                                 try {
                                     model.api?.resendVerification(ChallengeRequest(workspace, email))
-                                    notice = context.getString(R.string.if_this_address_needs_verifying_an_email_has_bee)
+                                    notice = verificationNotice
                                     errorMessage = null
                                 } catch (error: CancellationException) {
                                     throw error

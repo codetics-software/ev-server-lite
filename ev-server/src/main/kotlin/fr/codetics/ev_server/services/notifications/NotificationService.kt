@@ -258,6 +258,7 @@ class NotificationService(
 
     @TransactionalEventListener(fallbackExecution = true)
     fun stopped(event: TransactionStopped) {
+        if (event.transaction.softStopped) return
         safely("stopped") {
             val transaction = event.transaction
             val user = owner(transaction) ?: return@safely

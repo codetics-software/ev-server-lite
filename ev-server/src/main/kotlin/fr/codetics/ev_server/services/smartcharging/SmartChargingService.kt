@@ -4,18 +4,26 @@ import fr.codetics.ev_server.core.AppPrincipal
 import fr.codetics.ev_server.core.Database
 import fr.codetics.ev_server.core.NotFound
 import fr.codetics.ev_server.core.ensure
+import fr.codetics.ev_server.core.lock
 import fr.codetics.ev_server.core.msg
+import fr.codetics.ev_server.models.commands.CommandState
+import fr.codetics.ev_server.models.entities.ChargingProfileEntity
+import fr.codetics.ev_server.models.entities.CommandEntity
 import fr.codetics.ev_server.models.entities.ConnectorEntity
 import fr.codetics.ev_server.models.entities.SmartChargingPlanEntity
 import fr.codetics.ev_server.models.entities.StationEntity
+import fr.codetics.ev_server.models.entities.TenantEntity
 import fr.codetics.ev_server.models.entities.TransactionEntity
 import fr.codetics.ev_server.models.organization.AssetData
 import fr.codetics.ev_server.models.organization.SiteAreaData
+import fr.codetics.ev_server.ocpp.CommandCompleted
 import fr.codetics.ev_server.ocpp.MeterReadings
+import fr.codetics.ev_server.ocpp.OcppCommandQueue
 import fr.codetics.ev_server.ocpp.TransactionStarted
 import fr.codetics.ev_server.ocpp.TransactionStopped
 import fr.codetics.ev_server.repositories.AssetConsumptionRepository
 import fr.codetics.ev_server.repositories.ChargingProfileRepository
+import fr.codetics.ev_server.repositories.CommandRepository
 import fr.codetics.ev_server.repositories.ConnectorRepository
 import fr.codetics.ev_server.repositories.MeterValueRepository
 import fr.codetics.ev_server.repositories.SmartChargingPlanRepository
@@ -45,7 +53,15 @@ data class Allocation(
     val connectorId: Int,
     val transactionId: Int,
     val limitKw: BigDecimal,
+    val nominalVoltage: Int? = null,
+    val phases: Int? = null,
+    val confirmedLimitKw: BigDecimal? = null,
+    val limitStatus: ChargingLimitStatus = ChargingLimitStatus.NOT_REQUESTED,
 )
+
+enum class ChargingLimitStatus {
+    NOT_REQUESTED, QUEUED, SENT, ACCEPTED, REJECTED, UNCONFIRMED,
+}
 
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy::class)
 data class SmartChargingPlan(
@@ -83,7 +99,9 @@ class SmartChargingService(
     private val meters: MeterValueRepository,
     private val plans: SmartChargingPlanRepository,
     private val profiles: ChargingProfileRepository,
+    private val commands: CommandRepository,
     private val chargingProfiles: ChargingProfileService,
+    private val queue: OcppCommandQueue,
     private val tenants: TenantRepository,
     private val workspaces: WorkspaceService,
 ) {
@@ -98,15 +116,25 @@ class SmartChargingService(
     @TransactionalEventListener(fallbackExecution = true)
     fun stopped(event: TransactionStopped) {
         dirty += event.transaction.tenantId
+        if (event.transaction.softStopped) return
         try {
             db.isolated {
-                profiles.findAllByTenantIdAndStationIdAndSource(event.transaction.tenantId, event.transaction.stationId, "SMART_CHARGING")
+                db.lock<TenantEntity>(event.transaction.tenantId) ?: return@isolated
+                profiles.findAllByTenantIdAndStationIdAndSource(event.transaction.tenantId, event.transaction.stationId, SOURCE)
                     .filter { it.transactionId == event.transaction.id }
-                    .forEach(profiles::delete)
+                    .forEach { profile ->
+                        profile.commandId?.let { queue.cancelQueued(profile.tenantId, profile.stationId, it) }
+                        profiles.delete(profile)
+                    }
             }
         } catch (error: RuntimeException) {
             log.warn("Nettoyage des profils de recharge intelligente impossible", error)
         }
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    fun profileCompleted(event: CommandCompleted) {
+        if (event.command.action == "SetChargingProfile") dirty += event.command.tenantId
     }
 
     @Scheduled(initialDelay = 30000, fixedDelay = 15000)
@@ -131,7 +159,7 @@ class SmartChargingService(
 
     fun trigger(user: AppPrincipal, areaId: UUID): SmartChargingPlan {
         organization.siteArea(user.tenantId, areaId) ?: throw NotFound(msg("areas.not_found"))
-        compute(user.tenantId)
+        db.atomic { computeLocked(user.tenantId, areaId) }
         db.audit(user.tenantId, user.id.toString(), "SMART_CHARGING_TRIGGER", areaId.toString())
         return plan(user, areaId)
     }
@@ -139,11 +167,34 @@ class SmartChargingService(
     fun plan(user: AppPrincipal, areaId: UUID): SmartChargingPlan {
         val area = organization.siteArea(user.tenantId, areaId) ?: throw NotFound(msg("areas.not_found"))
         val stored = plans.findById(areaId).orElse(null)?.takeIf { it.tenantId == user.tenantId }
-        return stored?.let { db.json.readValue(it.plan, SmartChargingPlan::class.java) }
-            ?: SmartChargingPlan(area.data.smartCharging, area.data.maximumPowerKw, null, null, emptyList())
+        if (stored == null) return SmartChargingPlan(area.data.smartCharging, area.data.maximumPowerKw, null, null, emptyList())
+        val plan = db.json.readValue(stored.plan, SmartChargingPlan::class.java)
+        if (plan.allocations.isEmpty()) return plan
+        val profiles = smartProfiles(user.tenantId)
+        val commands = profileCommands(profiles.values)
+        return plan.copy(allocations = plan.allocations.map { allocation ->
+            val profile = profiles[allocation.transactionId] ?: return@map allocation
+            val voltage = allocation.nominalVoltage ?: return@map allocation
+            val attempt = commands[profile.commandId]
+            val confirmed = if (status(attempt) == ChargingLimitStatus.ACCEPTED) attempt else commands[profile.confirmedCommandId]
+            val latestPeriod = period(db.decode(profile.profile))
+            val matches = latestPeriod.path("numberPhases").intValue() == allocation.phases &&
+                limitKw(latestPeriod, voltage).compareTo(allocation.limitKw) == 0
+            allocation.copy(
+                confirmedLimitKw = confirmed?.takeIf { status(it) == ChargingLimitStatus.ACCEPTED }?.let {
+                    limitKw(period(db.decode(it.request).path("csChargingProfiles")), voltage)
+                },
+                limitStatus = if (matches) status(attempt) else ChargingLimitStatus.NOT_REQUESTED,
+            )
+        })
     }
 
     fun compute(tenant: UUID) {
+        db.atomic { computeLocked(tenant) }
+    }
+
+    private fun computeLocked(tenant: UUID, retryArea: UUID? = null) {
+        if (db.lock<TenantEntity>(tenant)?.active != true) return
         if (!workspaces.components(tenant).smartCharging) return
         val areas = organization.siteAreas(tenant)
         val smart = areas.filter { it.data.smartCharging && it.data.maximumPowerKw != null }
@@ -152,13 +203,12 @@ class SmartChargingService(
         val children = areas.groupBy { it.data.parentSiteAreaId }
         val allStations = stations.findAllByKeyTenantIdAndDeletedFalse(tenant).filter { it.enabled }
         val stationsByArea = allStations.groupBy { it.siteAreaId }
-        val stationsById = allStations.associateBy { it.key.stationId }
         val plugs = connectors.findAllByKeyTenantId(tenant).associateBy { it.key.stationId to it.key.connectorId }
         val active = transactions.findAllByTenantIdAndStoppedAtIsNull(tenant)
         val assets = organization.assets(tenant)
         val now = Instant.now()
 
-        val limits = mutableMapOf<Int, BigDecimal>()
+        val limits = mutableMapOf<Int, Pair<Candidate, BigDecimal>>()
         val details = mutableMapOf<UUID, Pair<BigDecimal, List<Pair<Candidate, BigDecimal>>>>()
         smart.forEach { area ->
             val subtree = subtree(area.id, children)
@@ -176,50 +226,79 @@ class SmartChargingService(
             val allocation = allocate(available, candidates)
             allocation.forEach { (candidate, watts) ->
                 val id = requireNotNull(candidate.transaction.id)
-                limits[id] = limits[id]?.min(watts) ?: watts
+                val previous = limits[id]
+                if (previous == null || watts < previous.second) limits[id] = candidate to watts
             }
             details[area.id] = available to allocation
         }
 
-        db.atomic {
-            details.forEach { (areaId, entry) ->
-                val (available, allocation) = entry
-                val area = smart.first { it.id == areaId }
-                val previous =
-                    plans.findById(areaId).orElse(null)?.let { db.json.readValue(it.plan, SmartChargingPlan::class.java) }
-                val previousLimits = previous?.allocations.orEmpty().associate { it.transactionId to it.limitKw }
-                val result =
-                    allocation.map { (candidate, _) ->
-                        val transaction = candidate.transaction
-                        val watts = requireNotNull(limits[transaction.id])
-                        val kw = watts.divide(KW, 3, RoundingMode.HALF_DOWN)
-                        val before = previousLimits[transaction.id]
-                        if (before == null || changed(before, kw)) {
-                            send(stationsById.getValue(transaction.stationId), transaction, watts, candidate)
-                        }
-                        Allocation(transaction.stationId, transaction.connectorId, requireNotNull(transaction.id), kw)
-                    }
-                val plan =
-                    SmartChargingPlan(
-                        true,
-                        area.data.maximumPowerKw,
-                        available.divide(KW, 3, RoundingMode.HALF_DOWN),
-                        now,
-                        result,
-                    )
-                plans.save(SmartChargingPlanEntity(areaId, tenant, db.encode(plan), now))
+        val existing = smartProfiles(tenant)
+        val commands = profileCommands(existing.values)
+        val retries = retryArea?.let(details::get)?.second.orEmpty().map { it.first.transaction.id }.toSet()
+        val allocations = limits.mapValues { (id, limit) ->
+            val (candidate, watts) = limit
+            val transaction = candidate.transaction
+            val amps = watts.divide(BigDecimal(candidate.voltage * candidate.phases), 1, RoundingMode.DOWN)
+            val allocation = Allocation(
+                transaction.stationId, transaction.connectorId, id,
+                amps.multiply(BigDecimal(candidate.voltage * candidate.phases)).divide(KW, 3, RoundingMode.HALF_DOWN),
+                candidate.voltage, candidate.phases,
+            )
+            val previous = existing[id]
+            val command = commands[previous?.commandId]
+            if (command?.state !in CommandState.ACTIVE) {
+                val oldPeriod = previous?.let { period(db.decode(it.profile)) }
+                val unchanged = oldPeriod != null && oldPeriod.path("numberPhases").intValue() == candidate.phases &&
+                    oldPeriod.path("limit").decimalValue().compareTo(amps) == 0
+                val accepted = status(command) == ChargingLimitStatus.ACCEPTED
+                if (!unchanged || (id in retries && !accepted) || command == null || command.state == CommandState.CANCELLED) {
+                    val confirmed = if (accepted) command?.id else previous?.confirmedCommandId
+                    send(transaction, amps, candidate.phases, confirmed)
+                }
             }
+            allocation
+        }
+
+        details.forEach { (areaId, entry) ->
+            val (available, allocation) = entry
+            val area = smart.first { it.id == areaId }
+            val result = allocation.map { (candidate, _) -> allocations.getValue(requireNotNull(candidate.transaction.id)) }
+            val plan = SmartChargingPlan(
+                true, area.data.maximumPowerKw, available.divide(KW, 3, RoundingMode.HALF_DOWN), now, result,
+            )
+            plans.save(SmartChargingPlanEntity(areaId, tenant, db.encode(plan), now))
         }
     }
 
-    private fun changed(before: BigDecimal, after: BigDecimal): Boolean {
-        if (before.signum() == 0 || after.signum() == 0) return before.compareTo(after) != 0
-        return (before - after).abs().divide(before, 4, RoundingMode.HALF_UP) > BigDecimal("0.05")
+    private fun smartProfiles(tenant: UUID): Map<Int, ChargingProfileEntity> =
+        profiles.findAllByTenantIdAndSource(tenant, SOURCE)
+            .sortedBy { it.createdAt }
+            .mapNotNull { profile -> profile.transactionId?.let { it to profile } }
+            .toMap()
+
+    private fun profileCommands(profiles: Collection<ChargingProfileEntity>): Map<UUID, CommandEntity> =
+        commands.findAllById(profiles.flatMap { listOfNotNull(it.commandId, it.confirmedCommandId) }.toSet())
+            .associateBy { it.id }
+
+    private fun status(command: CommandEntity?): ChargingLimitStatus = when (command?.state) {
+        CommandState.QUEUED -> ChargingLimitStatus.QUEUED
+        CommandState.SENT -> ChargingLimitStatus.SENT
+        CommandState.SUCCEEDED -> when (command.result?.let { db.decode(it).path("status").asText() }) {
+            "Accepted" -> ChargingLimitStatus.ACCEPTED
+            "Rejected", "NotSupported" -> ChargingLimitStatus.REJECTED
+            else -> ChargingLimitStatus.UNCONFIRMED
+        }
+        CommandState.FAILED, CommandState.TIMED_OUT -> ChargingLimitStatus.UNCONFIRMED
+        else -> ChargingLimitStatus.NOT_REQUESTED
     }
 
-    private fun send(station: StationEntity, transaction: TransactionEntity, watts: BigDecimal, candidate: Candidate) {
-        val amps =
-            watts.divide(BigDecimal(candidate.voltage * candidate.phases), 1, RoundingMode.DOWN).max(BigDecimal.ZERO)
+    private fun period(profile: JsonNode) = profile.path("chargingSchedule").path("chargingSchedulePeriod").path(0)
+
+    private fun limitKw(period: JsonNode, voltage: Int): BigDecimal =
+        period.path("limit").decimalValue().multiply(BigDecimal(voltage * period.path("numberPhases").intValue()))
+            .divide(KW, 3, RoundingMode.HALF_DOWN)
+
+    private fun send(transaction: TransactionEntity, amps: BigDecimal, phases: Int, confirmedCommandId: UUID?) {
         val profile =
             db.json.valueToTree<JsonNode>(
                 mapOf(
@@ -232,11 +311,13 @@ class SmartChargingService(
                         mapOf(
                             "chargingRateUnit" to "A",
                             "chargingSchedulePeriod" to
-                                listOf(mapOf("startPeriod" to 0, "limit" to amps, "numberPhases" to candidate.phases)),
+                                listOf(mapOf("startPeriod" to 0, "limit" to amps, "numberPhases" to phases)),
                         ),
                 )
             )
-        chargingProfiles.apply(station.key.tenantId, station.key.stationId, transaction.connectorId, profile, "SMART_CHARGING", transaction.id)
+        chargingProfiles.apply(
+            transaction.tenantId, transaction.stationId, transaction.connectorId, profile, SOURCE, transaction.id, confirmedCommandId,
+        )
     }
 
     private fun candidate(
@@ -356,5 +437,6 @@ class SmartChargingService(
         val KW = BigDecimal(1000)
         const val MINIMUM_AMPS = 6
         const val MAXIMUM_AMPS = 32
+        const val SOURCE = "SMART_CHARGING"
     }
 }

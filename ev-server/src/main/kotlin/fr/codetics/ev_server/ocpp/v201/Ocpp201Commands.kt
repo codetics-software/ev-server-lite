@@ -366,7 +366,13 @@ class Ocpp201Commands(
     private fun physical(tenant: UUID, station: String, evse: Int): Int {
         val states =
             connectors.findById(ConnectorKey(tenant, station, evse)).orElse(null)?.ocppConnectors
-                ?.let { runCatching { db.decode(it).properties().associate { (key, value) -> key.toInt() to value.asText() } }.getOrNull() }
+                ?.let {
+                    runCatching {
+                        db.decode(it).properties().associate { (key, value) ->
+                            key.toInt() to if (value.isTextual) value.asText() else value.path("status").asText()
+                        }
+                    }.getOrNull()
+                }
                 .orEmpty()
         return states.entries.firstOrNull { it.value == "Occupied" }?.key ?: states.keys.minOrNull() ?: 1
     }

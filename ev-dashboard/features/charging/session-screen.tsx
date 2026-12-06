@@ -120,7 +120,7 @@ export function SessionScreen({ id, portalPath }: { id: string; portalPath: stri
               )}
             </p>
           )}
-          {payment.state === "STOP_REQUESTED" && (
+          {payment.state === "STOP_REQUESTED" && !payment.canStop && (
             <p className="text-sm text-muted-foreground">
               {t(
                 "La demande d’arrêt a été transmise. En attente de la confirmation et du relevé final de la borne. Si nécessaire, arrêtez la recharge sur la borne ou le véhicule.",
@@ -147,7 +147,7 @@ export function SessionScreen({ id, portalPath }: { id: string; portalPath: stri
               <AlertDescription>{payment.message}</AlertDescription>
             </Alert>
           )}
-          {payment.state === "CHARGING" && (
+          {(payment.canStop ?? payment.state === "CHARGING") && (
             <Button variant="destructive" onClick={stop} disabled={stopping}>
               {stopping ? t("Demande en cours…") : t("Arrêter la recharge")}
             </Button>

@@ -21,6 +21,7 @@ export type Payment = {
   currency: string;
   transactionId: number | null;
   message: string | null;
+  canStop?: boolean;
 };
 
 export type OperatorPayment = Payment & {

@@ -8,6 +8,7 @@ import fr.codetics.ev_server.models.entities.StationKey
 import fr.codetics.ev_server.ocpp.v201.Ocpp201Commands
 import fr.codetics.ev_server.repositories.StationEventRepository
 import fr.codetics.ev_server.repositories.StationRepository
+import jakarta.annotation.PostConstruct
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import org.slf4j.LoggerFactory
@@ -41,6 +42,15 @@ class OcppGateway(
     init {
         OcppVersion.entries.forEach { version ->
             telemetry.connections(version) { sessions.values.count { version(it) == version } }
+        }
+    }
+
+    @PostConstruct
+    private fun clearPersistedConnections() {
+        db.atomic {
+            val connected = stations.findAllByDeletedFalseAndConnectedTrue()
+            connected.forEach { it.connected = false }
+            stations.saveAll(connected)
         }
     }
 

@@ -8,6 +8,8 @@ interface ChargingProfileRepository : StoreRepository<ChargingProfileEntity, UUI
 
     fun findAllByTenantIdOrderByCreatedAtDesc(tenant: UUID): List<ChargingProfileEntity>
 
+    fun findAllByTenantIdAndSource(tenant: UUID, source: String): List<ChargingProfileEntity>
+
     fun findAllByTenantIdAndStationIdOrderByCreatedAtDesc(
         tenant: UUID,
         station: String,

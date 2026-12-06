@@ -70,8 +70,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         guard let sessionTemplate else { return }
         let content = CarPlayContent.session(model)
         sessionTemplate.items = content.items
-        sessionTemplate.actions = content.isActive ? [stopAction()] : []
-        let current = model.charging.current?.id
+        let current = content.isActive ? model.charging.current?.id : nil
+        sessionTemplate.actions = current.map { [stopAction(sessionId: $0)] } ?? []
         if let current, current != lastSessionId, let tabBar {
             tabBar.select(sessionTemplate)
         }
@@ -132,17 +132,18 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         return UIImage(systemName: "bolt.circle.fill", withConfiguration: configuration)
     }
 
-    private func stopAction() -> CPTextButton {
+    private func stopAction(sessionId: Int) -> CPTextButton {
         CPTextButton(title: String(localized: "Stop charging"), textStyle: .cancel) { [weak self] _ in
-            self?.presentStopConfirmation()
+            self?.presentStopConfirmation(sessionId: sessionId)
         }
     }
 
-    private func presentStopConfirmation() {
+    private func presentStopConfirmation(sessionId: Int) {
+        guard AppModel.shared.charging.current?.id == sessionId else { return }
         let stop = CPAlertAction(title: String(localized: "Stop charging"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             interfaceController?.dismissTemplate(animated: true, completion: nil)
-            Task { await self.stop() }
+            Task { await self.stop(sessionId: sessionId) }
         }
         let cancel = CPAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in
             self?.interfaceController?.dismissTemplate(animated: true, completion: nil)
@@ -151,10 +152,20 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         interfaceController?.presentTemplate(alert, animated: true, completion: nil)
     }
 
-    private func stop() async {
+    private func stop(sessionId: Int) async {
         let model = AppModel.shared
-        guard let session = model.charging.current else { return }
-        _ = try? await model.api?.stopSession(id: session.id)
+        guard model.charging.current?.id == sessionId, let api = model.api else { return }
+        do {
+            _ = try await api.stopSession(id: sessionId)
+        } catch is CancellationError {
+            return
+        } catch {
+            let dismiss = CPAlertAction(title: String(localized: "OK"), style: .default) { [weak self] _ in
+                self?.interfaceController?.dismissTemplate(animated: true, completion: nil)
+            }
+            let alert = CPAlertTemplate(titleVariants: [error.localizedDescription], actions: [dismiss])
+            interfaceController?.presentTemplate(alert, animated: true, completion: nil)
+        }
         await model.charging.refresh()
         update()
     }

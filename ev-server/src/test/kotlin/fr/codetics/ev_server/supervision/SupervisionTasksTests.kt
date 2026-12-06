@@ -150,6 +150,9 @@ constructor(
         station("CS-PREP-TX")
         connector("CS-PREP-TX", "Preparing", since)
         transactions.save(TransactionEntity(tenantId = tenant.id, stationId = "CS-PREP-TX", connectorId = 1, tokenUid = "TAG-OWNED", startedAt = since))
+        station("CS-PREP-REJECTED")
+        connector("CS-PREP-REJECTED", "Preparing", since)
+        stationEvents.save(StationEventEntity(tenantId = tenant.id, stationId = "CS-PREP-REJECTED", type = "AUTHORIZE", status = "Blocked", info = "TAG-OWNED", createdAt = since))
 
         tasks.preparingNotStarted()
         tasks.preparingNotStarted()

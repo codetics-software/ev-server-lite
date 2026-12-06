@@ -116,7 +116,15 @@ class ChargingProfileService(
         return CommandReceipt(requireNotNull(entity.commandId))
     }
 
-    fun apply(tenant: UUID, stationId: String, connectorId: Int, profile: JsonNode, source: String, transactionId: Int? = null): ChargingProfileEntity {
+    fun apply(
+        tenant: UUID,
+        stationId: String,
+        connectorId: Int,
+        profile: JsonNode,
+        source: String,
+        transactionId: Int? = null,
+        confirmedCommandId: UUID? = null,
+    ): ChargingProfileEntity {
         val profileId = profile.path("chargingProfileId").intValue()
         profiles.findAllByTenantIdAndStationIdOrderByCreatedAtDesc(tenant, stationId)
             .filter { it.profileId == profileId && it.connectorId == connectorId }
@@ -140,6 +148,7 @@ class ChargingProfileService(
                 profile = db.encode(profile),
                 source = source,
                 commandId = command,
+                confirmedCommandId = confirmedCommandId,
             )
         )
     }

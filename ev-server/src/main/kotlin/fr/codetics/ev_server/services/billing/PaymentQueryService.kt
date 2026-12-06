@@ -7,7 +7,10 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 
 @Service
-class PaymentQueryService(private val payments: ChargingPaymentRepository) {
+class PaymentQueryService(
+    private val payments: ChargingPaymentRepository,
+    private val portal: PortalSessionService,
+) {
     fun list(tenantId: UUID, page: Int) =
         payments
             .findAllByTenantIdOrderByCreatedAtDesc(
@@ -26,7 +29,7 @@ class PaymentQueryService(private val payments: ChargingPaymentRepository) {
                     it.currency,
                     it.transactionId,
                     it.createdAt,
-                    it.lastError,
+                    portal.stopFailure(it) ?: it.lastError,
                 )
             }
 }

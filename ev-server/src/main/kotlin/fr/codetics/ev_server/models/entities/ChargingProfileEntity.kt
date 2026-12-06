@@ -25,4 +25,5 @@ class ChargingProfileEntity(
     var source: String = "MANUAL",
     var commandId: UUID? = null,
     var createdAt: Instant = Instant.now(),
+    var confirmedCommandId: UUID? = null,
 )

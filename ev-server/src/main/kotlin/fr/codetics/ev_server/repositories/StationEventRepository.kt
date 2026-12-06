@@ -27,10 +27,11 @@ interface StationEventRepository : StoreRepository<StationEventEntity, Long> {
         to: Instant,
     ): List<StationEventEntity>
 
-    fun findFirstByTenantIdAndStationIdAndTypeAndCreatedAtAfterOrderByCreatedAtDesc(
+    fun findFirstByTenantIdAndStationIdAndTypeAndStatusAndCreatedAtAfterOrderByCreatedAtDesc(
         tenant: UUID,
         station: String,
         type: String,
+        status: String,
         after: Instant,
     ): StationEventEntity?
 }
