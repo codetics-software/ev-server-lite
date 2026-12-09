@@ -1,3 +1,8 @@
+// EV Supervision Lite — built by Kevin Vavelin, Codetics
+// https://codetics.fr
+// Copyright (c) 2026 Kevin Vavelin, Codetics
+// SPDX-License-Identifier: LicenseRef-Codetics-Attribution-1.0
+
 package fr.codetics.ev_server.billing
 
 import fr.codetics.ev_server.core.AppPrincipal
@@ -32,6 +37,7 @@ import fr.codetics.ev_server.services.billing.PortalSessionService
 import fr.codetics.ev_server.services.billing.StripeWebhookService
 import fr.codetics.ev_server.services.evses.EvseService
 import java.time.Instant
+import java.time.temporal.ChronoField
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
@@ -369,7 +375,12 @@ constructor(
         assertNotNull(portal.read(id, access).message)
         assertFalse(gateway.refunds.containsKey(id))
 
-        val final = mapOf("transactionId" to transaction, "meterStop" to 5000, "timestamp" to Instant.now().toString())
+        // Fixed nanoseconds reproduce database rounding on macOS as well as Linux.
+        val final = mapOf(
+            "transactionId" to transaction,
+            "meterStop" to 5000,
+            "timestamp" to startTime.plusSeconds(60).with(ChronoField.NANO_OF_SECOND, 123_999_999).toString(),
+        )
         call("StopTransaction", final)
         call("StopTransaction", final)
         worker.advance(id)

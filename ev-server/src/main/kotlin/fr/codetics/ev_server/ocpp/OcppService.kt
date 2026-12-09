@@ -1,3 +1,8 @@
+// EV Supervision Lite — built by Kevin Vavelin, Codetics
+// https://codetics.fr
+// Copyright (c) 2026 Kevin Vavelin, Codetics
+// SPDX-License-Identifier: LicenseRef-Codetics-Attribution-1.0
+
 package fr.codetics.ev_server.ocpp
 
 import fr.codetics.ev_server.core.AppProperties
@@ -35,6 +40,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.ApplicationEventPublisher
@@ -476,7 +482,9 @@ class OcppService(
         val identity = station.key.stationId
         val number = payload.path("connectorId").intValue()
         connector(station, number)
-        val startedAt = OcppTime.parse(payload.path("timestamp").asText())
+        // SQL rounds sub-microsecond timestamps and MongoDB stores milliseconds. Normalize
+        // before saving so a retry still matches after the transaction is read back.
+        val startedAt = OcppTime.parse(payload.path("timestamp").asText()).truncatedTo(ChronoUnit.MILLIS)
         val requestedUid = payload.path("idTag").asText().let { VehicleIds.normalize(it) ?: it }
 
         transactions
@@ -543,7 +551,7 @@ class OcppService(
 
     private fun stop(station: StationEntity, payload: JsonNode): Map<String, Any> {
         var transaction = verifyTransaction(station, payload.path("transactionId").intValue())
-        val stoppedAt = OcppTime.parse(payload.path("timestamp").asText())
+        val stoppedAt = OcppTime.parse(payload.path("timestamp").asText()).truncatedTo(ChronoUnit.MILLIS)
         val meterStop = payload.path("meterStop").decimalValue()
 
         if (stoppedAt.isBefore(transaction.startedAt)) {

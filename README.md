@@ -1,5 +1,7 @@
 # EV Supervision Lite: open-source EV charging supervision (OCPP 1.6 & OCPP 2.0.1)
 
+> **Building a professional charging project?** You're welcome to explore and use this repository under its [licence](LICENSE), without having to introduce yourself. This is the **Lite version**. For the full-featured platform, with better performance and stability and ongoing updates incorporating the latest innovations, [contact Kevin Vavelin and Codetics](https://codetics.fr) to discuss your needs.
+
 **Software to run your own network of electric-vehicle charging stations.** It connects the chargers, lets you watch and control them from a web dashboard, and lets drivers start a charge and pay for it from a phone app or by scanning a QR code.
 
 [![Tests](https://github.com/codetics-software/ev-server-lite/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/codetics-software/ev-server-lite/actions/workflows/tests.yml)

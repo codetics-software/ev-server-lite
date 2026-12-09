@@ -1,5 +1,7 @@
 # EV Supervision Lite : supervision de bornes de recharge open source (OCPP 1.6 et OCPP 2.0.1)
 
+> **Un projet professionnel de recharge ?** Vous pouvez découvrir et utiliser ce dépôt dans le respect de sa [licence](LICENSE), sans avoir à vous présenter. Il s’agit de la **version Lite**. Pour la plateforme complète, avec davantage de fonctionnalités, de meilleures performances et une meilleure stabilité, régulièrement mise à jour avec les dernières innovations, [contactez Kevin Vavelin et Codetics](https://codetics.fr) pour échanger sur vos besoins.
+
 **Un logiciel pour exploiter votre propre réseau de bornes de recharge pour véhicules électriques.** Il connecte les bornes, permet de les suivre et de les piloter depuis un tableau de bord web, et permet aux conducteurs de lancer une recharge et de la payer depuis une application mobile ou en scannant un QR code.
 
 [![Tests](https://github.com/codetics-software/ev-server-lite/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/codetics-software/ev-server-lite/actions/workflows/tests.yml)

@@ -1,3 +1,8 @@
+// EV Supervision Lite — built by Kevin Vavelin, Codetics
+// https://codetics.fr
+// Copyright (c) 2026 Kevin Vavelin, Codetics
+// SPDX-License-Identifier: LicenseRef-Codetics-Attribution-1.0
+
 package fr.codetics.ev_server.ocpp
 
 import fr.codetics.ev_server.core.Database
@@ -16,6 +21,7 @@ import fr.codetics.ev_server.repositories.TenantRepository
 import fr.codetics.ev_server.repositories.TransactionRepository
 import fr.codetics.ev_server.repositories.UserRepository
 import fr.codetics.ev_server.security.AccountService
+import java.math.BigDecimal
 import java.math.BigInteger
 import java.net.URI
 import java.net.http.HttpClient
@@ -25,6 +31,7 @@ import java.security.KeyPairGenerator
 import java.security.cert.X509Certificate
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.Base64
 import java.util.Date
 import java.util.UUID
@@ -43,6 +50,8 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
@@ -317,10 +326,11 @@ constructor(
         }
     }
 
-    @Test
-    fun `une session rejouee apres reconnexion n’est pas dupliquee`() {
+    @ParameterizedTest
+    @ValueSource(strings = ["", ".123", ".123456", ".123456789", ".123999999", ".999999999"])
+    fun `une session rejouee apres reconnexion n’est pas dupliquee`(fraction: String) {
         station("CP-06")
-        val timestamp = "2026-05-01T08:00:00"
+        val timestamp = "2026-05-01T08:00:00$fraction"
         val start = mapOf("connectorId" to 1, "idTag" to "RFID-1", "meterStart" to 1000.0, "timestamp" to timestamp)
         val first = call("CP-06", "StartTransaction", start, message = "42", connection = "a")
         val replayed = call("CP-06", "StartTransaction", start, message = "42", connection = "b")
@@ -330,7 +340,30 @@ constructor(
         assertEquals(id, replayed[2].path("transactionId").intValue())
         assertEquals(id, retried[2].path("transactionId").intValue())
         assertEquals(1, transactions.findAllByTenantIdAndStoppedAtIsNull(tenant.id).count { it.stationId == "CP-06" })
-        assertEquals(Instant.parse("2026-05-01T08:00:00Z"), transactions.findByTenantIdAndId(tenant.id, id)!!.startedAt)
+        assertEquals(
+            Instant.parse("${timestamp}Z").truncatedTo(ChronoUnit.MILLIS),
+            transactions.findByTenantIdAndId(tenant.id, id)!!.startedAt,
+        )
+
+        val stop = mapOf("transactionId" to id, "meterStop" to 2500, "timestamp" to "2026-05-01T09:00:00${fraction}Z")
+        call("CP-06", "StopTransaction", stop, message = "78", connection = "b")
+        call("CP-06", "StopTransaction", stop, message = "78", connection = "c")
+        call("CP-06", "StopTransaction", stop, message = "79", connection = "c")
+        val completed = transactions.findByTenantIdAndId(tenant.id, id)!!
+        assertEquals(
+            Instant.parse("2026-05-01T09:00:00${fraction}Z").truncatedTo(ChronoUnit.MILLIS),
+            completed.stoppedAt,
+        )
+        assertEquals(0, BigDecimal(2500).compareTo(completed.meterStopWh))
+        assertThrows(OcppFault::class.java) {
+            call("CP-06", "StopTransaction", stop + ("meterStop" to 2600), message = "80", connection = "c")
+        }
+        assertThrows(OcppFault::class.java) {
+            val changedTime = Instant.parse("2026-05-01T09:00:00${fraction}Z").plusMillis(1).toString()
+            call("CP-06", "StopTransaction", stop + ("timestamp" to changedTime), message = "81", connection = "c")
+        }
+        assertEquals(completed.stoppedAt, transactions.findByTenantIdAndId(tenant.id, id)!!.stoppedAt)
+        assertEquals(0, BigDecimal(2500).compareTo(transactions.findByTenantIdAndId(tenant.id, id)!!.meterStopWh))
     }
 
     @Test
