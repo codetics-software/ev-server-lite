@@ -307,6 +307,7 @@ jobs:
       pages: read
     outputs:
       pages: ${{ steps.pages.outputs.enabled }}
+      pages_artifact: ${{ steps.pages.outputs.artifact }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -335,6 +336,8 @@ jobs:
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
           if [ "$status" = "200" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
+            # Keep the upload name unique across rebuilds and reuse it on deploy-only retries.
+            echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::warning title=GitHub Pages is not enabled::Open Settings > Pages and set Source to GitHub Actions to publish the test report and the coverage badges."
@@ -344,6 +347,7 @@ jobs:
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: steps.pages.outputs.enabled == 'true'
         with:
+          name: ${{ steps.pages.outputs.artifact }}
           path: site
 
   deploy:
@@ -360,3 +364,5 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.publish.outputs.pages_artifact }}
