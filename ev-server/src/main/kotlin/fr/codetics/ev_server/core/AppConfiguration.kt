@@ -15,7 +15,10 @@ class AppConfiguration {
 
     @Bean
     fun openApi(): OpenAPI {
-        val contact = Contact().name("Kevin Vavelin — Codetics").url("https://codetics.fr")
+        val contact =
+            Contact()
+                .name("EV Supervision Lite — built by Kevin Vavelin, Codetics")
+                .url("https://codetics.fr")
         val information =
             Info()
                 .title("EV Supervision Lite")

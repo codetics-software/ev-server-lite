@@ -112,6 +112,11 @@ describe("format", () => {
     expect(fromInputDateTime("bad")).toBeNull();
   });
 
+  it("preserves badge expiry seconds and milliseconds when editing a badge", () => {
+    const iso = "2026-03-04T10:20:19.842Z";
+    expect(fromInputDateTime(toInputDateTime(iso, "millisecond"))).toBe(iso);
+  });
+
   it("builds initials", () => {
     expect(initials("kevin vavelin codetics")).toBe("KV");
     expect(initials("   ")).toBe("C");

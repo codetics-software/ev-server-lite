@@ -12,6 +12,7 @@ import { useApi, useRevision } from "@/hooks/use-api";
 import { api } from "@/lib/api";
 import { date } from "@/lib/format";
 import { IconPhoto, IconTrash } from "@tabler/icons-react";
+import Image from "next/image";
 import { t } from "@/lib/i18n";
 
 type StationPhoto = {
@@ -48,12 +49,15 @@ export function StationPhotos({ stationId, canDelete }: { stationId: string; can
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {data.map((photo) => (
         <figure key={photo.id} className="flex flex-col gap-2 rounded-xl border bg-background p-3">
-          <img
-            src={`/api/backend${photo.path}`}
-            alt={t("Photo de la borne, envoyée le {date}", { date: date(photo.created_at) })}
-            className="aspect-video w-full rounded-md object-cover"
-            loading="lazy"
-          />
+          <div className="relative aspect-video w-full">
+            <Image
+              fill
+              unoptimized
+              src={`/api/backend${photo.path}`}
+              alt={t("Photo de la borne, envoyée le {date}", { date: date(photo.created_at) })}
+              className="rounded-md object-cover"
+            />
+          </div>
           <figcaption className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             {date(photo.created_at)}
             {canDelete && (

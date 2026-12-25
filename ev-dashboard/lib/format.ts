@@ -134,13 +134,16 @@ export function hours(value: unknown): string {
   return isNumber(value) ? `${number(value, 1)} h` : EMPTY;
 }
 
-export function toInputDateTime(value: unknown): string {
+export function toInputDateTime(
+  value: unknown,
+  precision: "minute" | "millisecond" = "minute",
+): string {
   const parsed = parseDate(value);
   if (!parsed) {
     return "";
   }
   const local = new Date(parsed.valueOf() - parsed.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 16);
+  return local.toISOString().slice(0, precision === "millisecond" ? 23 : 16);
 }
 
 export function fromInputDateTime(value: string): string | null {

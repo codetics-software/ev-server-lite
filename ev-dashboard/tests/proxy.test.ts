@@ -183,6 +183,47 @@ describe("dashboard proxy", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("stops reading an oversized stream without waiting for the sender to finish", async () => {
+    const cancel = vi.fn();
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(1_048_576));
+        controller.enqueue(new Uint8Array(1));
+      },
+      cancel,
+    });
+    const response = await proxy(
+      request("api/v1/stations", {
+        method: "POST",
+        body,
+        headers: { origin: "https://app.example" },
+      }),
+      "api/v1/stations",
+    );
+    expect(response.status).toBe(413);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("preserves binary request bytes up to the exact limit", async () => {
+    const fetch = vi.fn().mockResolvedValue(upstream());
+    vi.stubGlobal("fetch", fetch);
+    const body = new Uint8Array(1_048_576);
+    body.set([0, 255, 128], body.length - 3);
+    const response = await proxy(
+      request("api/v1/stations", {
+        method: "POST",
+        body,
+        headers: { origin: "https://app.example" },
+      }),
+      "api/v1/stations",
+    );
+    expect(response.status).toBe(200);
+    expect(Buffer.from(fetch.mock.calls[0][1].body).equals(body)).toBe(true);
+  });
+
   it("answers 502 in French when the server is unreachable", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("connect ECONNREFUSED")));
     const response = await proxy(request("api/v1/stations"), "api/v1/stations");

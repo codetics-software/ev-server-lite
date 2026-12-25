@@ -202,18 +202,27 @@ The API description is available to administrators at `/api/v1/openapi` on the J
 
 ## Tests and coverage
 
-Every push and pull request runs the [Tests workflow](.github/workflows/tests.yml): the licence check, the server tests (JUnit and JaCoCo), the dashboard checks and tests (ESLint, Prettier, i18n, Vitest), the Android unit tests (Robolectric and JaCoCo) and the iOS unit tests (XCTest and Swift Testing). Results appear in each run's summary and as check runs on pull requests. On `main`, the combined report and coverage are published at **[codetics-software.github.io/ev-server-lite/reports](https://codetics-software.github.io/ev-server-lite/reports/)**, and the badges above are updated.
+Every push to `main` and every pull request runs the [Tests workflow](.github/workflows/tests.yml). It includes the licence and report checks, the server tests (JUnit and JaCoCo), the dashboard checks and tests (npm audit, ESLint, Prettier, i18n, Vitest, Playwright), the Android unit tests (Robolectric and JaCoCo) and the iOS unit tests (XCTest and Swift Testing). Results appear in each run's summary and as check runs on pull requests. On `main`, the combined report and coverage are published at **[codetics-software.github.io/ev-server-lite/reports](https://codetics-software.github.io/ev-server-lite/reports/)**, and the badges above are updated.
 
-Run them locally:
+Run these from the repository root with Java 25, Node.js, Python 3 and the SDKs for the platforms you want to test.
 
 ```sh
-cd ev-server && ./mvnw test                         # report: target/site/jacoco/index.html
-cd ev-dashboard && npm run test:coverage            # report: coverage/index.html
-cd ev-app-android && ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport
-cd "ev-app-ios/EV App" && xcodebuild test -project "EV App.xcodeproj" -scheme "EV App" \
-  -only-testing:"EV AppTests" -destination 'platform=iOS Simulator,name=iPhone 17' -enableCodeCoverage YES
 bash scripts/verify-attribution.sh
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+(cd ev-server && ./mvnw -Dkotlin.compiler.daemon=false test)
+(cd ev-dashboard && npm ci && npm audit --audit-level=high && npm run lint && \
+  npm run format:check && npm run check:i18n && npm run test:coverage && npm run build)
+(cd ev-app-android && ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport assembleDebugAndroidTest)
+(cd "ev-app-ios/EV App" && xcodebuild test -project "EV App.xcodeproj" -scheme "EV App" \
+  -only-testing:"EV AppTests" -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -parallel-testing-enabled NO -enableCodeCoverage YES CODE_SIGNING_ALLOWED=NO)
 ```
+
+For the browser suite, install Chrome on macOS or run `(cd ev-dashboard && npx playwright install chromium)` on Linux after `npm ci`. Run `bash scripts/test-dashboard-browser.sh` from the repository root. It uses a temporary directory for credentials and screenshots, an in-memory H2 database and a loopback server on port 33661. Set `EV_BROWSER_PORT` to change the port.
+
+The Android QR test needs an emulator or device. Run `(cd ev-app-android && ./gradlew connectedDebugAndroidTest)`. For the iOS demo UI tests, replace `EV AppTests` with `EV AppUITests` in the command above.
+
+The iOS [live driver test](ev-app-ios/EV%20App/EV%20AppTests/LiveServerTests.swift) is opt-in. It changes account preferences and starts and stops charging on connector 1. Use a dedicated test account and station. Set `TEST_RUNNER_EV_LIVE_API_URL`, `TEST_RUNNER_EV_LIVE_EMAIL`, `TEST_RUNNER_EV_LIVE_PASSWORD`, `TEST_RUNNER_EV_LIVE_WORKSPACE`, `TEST_RUNNER_EV_LIVE_BADGE` and `TEST_RUNNER_EV_LIVE_STATION` in the environment before running the iOS unit test command.
 
 These tests cover permissions, workspace isolation, OCPP exchanges and the payment cycle with a test Stripe adapter. They do not replace tests with PostgreSQL, Stripe and real stations on your target installation.
 

@@ -1,5 +1,7 @@
 # Serveur Codetics Supervision Lite
 
+EV Supervision Lite — built by Kevin Vavelin, Codetics · https://codetics.fr
+
 Serveur Kotlin et Spring Boot. Les contrôleurs HTTP délèguent aux services métier ; les modèles persistés et les dépôts JPA sont regroupés dans leurs dossiers respectifs.
 
 Le [guide principal](../README.fr.md) décrit le démarrage Java, PostgreSQL, les espaces clients, Stripe et les connexions OCPP. Les variables sont documentées dans [.env.example](.env.example).

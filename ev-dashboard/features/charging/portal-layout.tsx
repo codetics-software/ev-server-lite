@@ -1,6 +1,6 @@
 "use client";
 
-import { CodeticsMark } from "@/components/codetics-mark";
+import { CodeticsAttribution, CodeticsMark } from "@/components/codetics-mark";
 import { LanguageToggle } from "@/features/workspace/language-toggle";
 import { ThemeToggle } from "@/features/workspace/theme-toggle";
 import Image from "next/image";
@@ -38,6 +38,7 @@ export function PortalLayout({ children, workspace }: { children: ReactNode; wor
       <main className="mx-auto flex max-w-2xl flex-col gap-6 px-5 pb-8">{children}</main>
       <footer className="mx-auto max-w-2xl px-5 pb-6 text-xs text-muted-foreground">
         {t("Supervision par Codetics · Paiement sécurisé par Stripe")}
+        <CodeticsAttribution />
       </footer>
     </div>
   );

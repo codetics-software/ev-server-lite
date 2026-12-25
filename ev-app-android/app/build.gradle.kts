@@ -126,7 +126,7 @@ plugins.withType<JacocoPlugin> {
 // Robolectric downloads its Android runtime jar on its own while tests run, without retries or
 // Gradle's cache, so a network hiccup fails every test. Gradle resolves the jar instead (with
 // retries and caching), and Robolectric runs offline against that copy.
-val robolectricRuntime: Configuration by configurations.creating { isTransitive = false }
+val robolectricRuntime = configurations.create("robolectricRuntime") { isTransitive = false }
 val robolectricRuntimeDir = layout.buildDirectory.dir("robolectric-runtime")
 val syncRobolectricRuntime =
     tasks.register<Sync>("syncRobolectricRuntime") {

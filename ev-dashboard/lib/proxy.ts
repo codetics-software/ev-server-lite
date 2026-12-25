@@ -23,6 +23,33 @@ function problem(request: NextRequest, status: number, detail: string) {
 }
 
 const ADDRESS = /^[0-9A-Fa-f.:]{2,45}$/;
+const MAX_BODY_BYTES = 1_048_576;
+
+async function readBody(request: NextRequest) {
+  const reader = request.body?.getReader();
+  if (!reader) {
+    return undefined;
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        return Buffer.concat(chunks, size);
+      }
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 // Contexte de trace W3C posé par le mandataire (Caddy) : transmis au serveur Java pour que
 // la requête du navigateur et son traitement côté API forment une seule trace OpenTelemetry.
 const TRACEPARENT = /^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/;
@@ -89,11 +116,11 @@ export async function proxy(request: NextRequest, path: string) {
     }
   }
   try {
-    if (Number(request.headers.get("content-length") || 0) > 1_048_576) {
+    if (Number(request.headers.get("content-length") || 0) > MAX_BODY_BYTES) {
       return problem(request, 413, "La demande est trop volumineuse.");
     }
-    const body = isMutation ? await request.arrayBuffer() : undefined;
-    if (body && body.byteLength > 1_048_576) {
+    const body = isMutation ? await readBody(request) : undefined;
+    if (body === null) {
       return problem(request, 413, "La demande est trop volumineuse.");
     }
     if (process.env.EV_LOCAL_TEST_CLASSPATH && process.env.NODE_ENV !== "production") {
@@ -102,7 +129,7 @@ export async function proxy(request: NextRequest, path: string) {
         method: request.method,
         path: target.pathname + target.search,
         headers: Object.fromEntries(headers.entries()),
-        body: body ? Buffer.from(body).toString("utf8") : null,
+        body: body ? body.toString("utf8") : null,
       });
       const response = new NextResponse(
         [204, 205, 304].includes(result.status) ? null : result.body,

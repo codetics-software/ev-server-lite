@@ -23,8 +23,11 @@ jobs:
     name: Licence and attribution
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: bash scripts/verify-attribution.sh
+      - run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
 
   server:
     name: Server (Kotlin)
@@ -36,24 +39,30 @@ jobs:
       run:
         working-directory: ev-server
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "25"
           cache: maven
       - name: Run tests with coverage
-        run: ./mvnw -B -ntp test
+        run: ./mvnw -B -ntp -Dkotlin.compiler.daemon=false test
       - name: Publish test results
         if: ${{ !cancelled() }}
-        uses: mikepenz/action-junit-report@3585e9575db828022551b4231f165eb59a0e74e3
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
         with:
           check_name: Server test results
           report_paths: ev-server/target/surefire-reports/TEST-*.xml
           detailed_summary: true
-          annotate_only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
+          require_tests: true
+          require_passed_tests: true
+          fail_on_failure: true
+          fail_on_parse_error: true
+          annotate_only: ${{ github.actor == 'dependabot[bot]' || github.event.pull_request.head.repo.fork == true }}
       - name: Coverage summary
-        if: ${{ !cancelled() && hashFiles('ev-server/target/site/jacoco/jacoco.xml') != '' }}
+        if: ${{ success() || (!cancelled() && hashFiles('ev-server/target/site/jacoco/jacoco.xml') != '') }}
         working-directory: .
         run: python3 scripts/coverage-summary.py jacoco ev-server/target/site/jacoco/jacoco.xml --name server-coverage --label "server coverage" --output report/badges
       - name: Collect report
@@ -61,13 +70,14 @@ jobs:
         working-directory: .
         run: |
           mkdir -p report/junit report/coverage
-          cp ev-server/target/surefire-reports/TEST-*.xml report/junit/ || true
-          cp -R ev-server/target/site/jacoco/. report/coverage/ || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          cp ev-server/target/surefire-reports/TEST-*.xml report/junit/
+          cp -R ev-server/target/site/jacoco/. report/coverage/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: report-server
           path: report
+          if-no-files-found: error
           retention-days: 30
 
   dashboard:
@@ -83,13 +93,16 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ev-dashboard/.nvmrc
           cache: npm
           cache-dependency-path: ev-dashboard/package-lock.json
       - run: npm ci --no-audit --no-fund
+      - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run format:check
       - run: npm run check:i18n
@@ -98,14 +111,18 @@ jobs:
       - run: npm run build
       - name: Publish test results
         if: ${{ !cancelled() }}
-        uses: mikepenz/action-junit-report@3585e9575db828022551b4231f165eb59a0e74e3
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
         with:
           check_name: Dashboard test results
           report_paths: ev-dashboard/test-results/junit.xml
           detailed_summary: true
-          annotate_only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
+          require_tests: true
+          require_passed_tests: true
+          fail_on_failure: true
+          fail_on_parse_error: true
+          annotate_only: ${{ github.actor == 'dependabot[bot]' || github.event.pull_request.head.repo.fork == true }}
       - name: Coverage summary
-        if: ${{ !cancelled() && hashFiles('ev-dashboard/coverage/coverage-summary.json') != '' }}
+        if: ${{ success() || (!cancelled() && hashFiles('ev-dashboard/coverage/coverage-summary.json') != '') }}
         working-directory: .
         run: python3 scripts/coverage-summary.py vitest ev-dashboard/coverage/coverage-summary.json --name dashboard-coverage --label "dashboard coverage" --output report/badges
       - name: Collect report
@@ -113,14 +130,40 @@ jobs:
         working-directory: .
         run: |
           mkdir -p report/junit report/coverage
-          cp ev-dashboard/test-results/junit.xml report/junit/ || true
-          cp -R ev-dashboard/coverage/. report/coverage/ || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          cp ev-dashboard/test-results/junit.xml report/junit/
+          cp -R ev-dashboard/coverage/. report/coverage/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: report-dashboard
           path: report
+          if-no-files-found: error
           retention-days: 30
+
+  browser:
+    name: Dashboard browser tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ev-dashboard/.nvmrc
+          cache: npm
+          cache-dependency-path: ev-dashboard/package-lock.json
+      - name: Install dashboard and Chromium
+        working-directory: ev-dashboard
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+      - run: bash scripts/test-dashboard-browser.sh
 
   android:
     name: Android app
@@ -132,27 +175,33 @@ jobs:
       run:
         working-directory: ev-app-android
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "25"
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools
-      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Run unit tests with coverage
-        run: ./gradlew --no-daemon testDebugUnitTest createDebugUnitTestCoverageReport
+        run: ./gradlew --no-daemon testDebugUnitTest createDebugUnitTestCoverageReport assembleDebugAndroidTest
       - name: Publish test results
         if: ${{ !cancelled() }}
-        uses: mikepenz/action-junit-report@3585e9575db828022551b4231f165eb59a0e74e3
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
         with:
           check_name: Android test results
           report_paths: ev-app-android/app/build/test-results/testDebugUnitTest/TEST-*.xml
           detailed_summary: true
-          annotate_only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
+          require_tests: true
+          require_passed_tests: true
+          fail_on_failure: true
+          fail_on_parse_error: true
+          annotate_only: ${{ github.actor == 'dependabot[bot]' || github.event.pull_request.head.repo.fork == true }}
       - name: Coverage summary
-        if: ${{ !cancelled() && hashFiles('ev-app-android/app/build/reports/coverage/test/debug/report.xml') != '' }}
+        if: ${{ success() || (!cancelled() && hashFiles('ev-app-android/app/build/reports/coverage/test/debug/report.xml') != '') }}
         working-directory: .
         run: python3 scripts/coverage-summary.py jacoco ev-app-android/app/build/reports/coverage/test/debug/report.xml --name android-coverage --label "android coverage" --output report/badges
       - name: Collect report
@@ -160,13 +209,14 @@ jobs:
         working-directory: .
         run: |
           mkdir -p report/junit report/coverage
-          cp ev-app-android/app/build/test-results/testDebugUnitTest/TEST-*.xml report/junit/ || true
-          cp -R ev-app-android/app/build/reports/coverage/test/debug/. report/coverage/ || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          cp ev-app-android/app/build/test-results/testDebugUnitTest/TEST-*.xml report/junit/
+          cp -R ev-app-android/app/build/reports/coverage/test/debug/. report/coverage/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: report-android
           path: report
+          if-no-files-found: error
           retention-days: 30
 
   ios:
@@ -176,28 +226,32 @@ jobs:
       contents: read
       checks: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: latest-stable
       - name: Pick a simulator
         id: simulator
         run: |
           udid=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
+          import json, re, sys
           devices = json.load(sys.stdin)["devices"]
-          runtimes = sorted((name for name in devices if "iOS" in name), reverse=True)
+          runtimes = sorted((name for name in devices if ".iOS-" in name),
+                            key=lambda name: tuple(map(int, re.findall(r"[0-9]+", name))), reverse=True)
           for runtime in runtimes:
               for device in devices[runtime]:
                   if device["name"].startswith("iPhone"):
                       print(device["udid"])
                       raise SystemExit
+          sys.exit("No available iPhone simulator found")
           ')
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
       - name: Run unit tests with coverage
         working-directory: ev-app-ios/EV App
         run: |
-          set -o pipefail
+          mkdir -p "$GITHUB_WORKSPACE/build/junit"
           xcodebuild test \
             -project "EV App.xcodeproj" \
             -scheme "EV App" \
@@ -206,18 +260,27 @@ jobs:
             -parallel-testing-enabled NO \
             -enableCodeCoverage YES \
             -resultBundlePath "$GITHUB_WORKSPACE/build/TestResults.xcresult" \
-            CODE_SIGNING_ALLOWED=NO \
-            | xcbeautify --report junit --report-path "$GITHUB_WORKSPACE/build/junit"
+            CODE_SIGNING_ALLOWED=NO
+      - name: Export Xcode test results
+        if: ${{ !cancelled() }}
+        run: |
+          xcrun xcresulttool get test-results tests --path build/TestResults.xcresult > build/tests.json
+          xcrun xcresulttool get test-results summary --path build/TestResults.xcresult > build/summary.json
+          python3 scripts/xcresult-junit.py build/tests.json build/summary.json build/junit/ios.xml
       - name: Publish test results
         if: ${{ !cancelled() }}
-        uses: mikepenz/action-junit-report@3585e9575db828022551b4231f165eb59a0e74e3
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
         with:
           check_name: iOS test results
           report_paths: build/junit/*.xml
           detailed_summary: true
-          annotate_only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
+          require_tests: true
+          require_passed_tests: true
+          fail_on_failure: true
+          fail_on_parse_error: true
+          annotate_only: ${{ github.actor == 'dependabot[bot]' || github.event.pull_request.head.repo.fork == true }}
       - name: Coverage summary
-        if: ${{ !cancelled() && hashFiles('build/TestResults.xcresult/**') != '' }}
+        if: ${{ success() || (!cancelled() && hashFiles('build/TestResults.xcresult/**') != '') }}
         run: |
           xcrun xccov view --report --json build/TestResults.xcresult > build/coverage.json
           python3 scripts/coverage-summary.py xccov build/coverage.json --name ios-coverage --label "ios coverage" --output report/badges
@@ -225,18 +288,19 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           mkdir -p report/junit
-          cp build/junit/*.xml report/junit/ || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          cp build/junit/*.xml report/junit/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: report-ios
           path: report
+          if-no-files-found: error
           retention-days: 30
 
   publish:
     name: Build report and website
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-    needs: [attribution, server, dashboard, android, ios]
+    if: ${{ !cancelled() && needs.attribution.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    needs: [attribution, server, dashboard, browser, android, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -244,12 +308,16 @@ jobs:
     outputs:
       pages: ${{ steps.pages.outputs.enabled }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: report-*
           path: collected
       - name: Build site
+        env:
+          TEST_JOB_RESULTS: ${{ toJSON(needs) }}
         run: |
           mkdir -p site/images
           cp -R website/. site/
@@ -271,9 +339,9 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::warning title=GitHub Pages is not enabled::Open Settings > Pages and set Source to GitHub Actions to publish the test report and the coverage badges."
           fi
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
         if: steps.pages.outputs.enabled == 'true'
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: steps.pages.outputs.enabled == 'true'
         with:
           path: site
@@ -291,4 +359,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

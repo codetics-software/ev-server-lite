@@ -41,7 +41,14 @@ class LocalTestBridge {
     const child = spawn(
       "java",
       ["-cp", classpath, "fr.codetics.ev_server.LocalDashboardHarnessKt"],
-      { cwd: process.cwd().replace(/\/ev-dashboard$/, "") },
+      {
+        cwd: process.env.EV_LOCAL_TEST_DIR || process.cwd().replace(/\/ev-dashboard$/, ""),
+        env: {
+          ...process.env,
+          DATABASE_URL:
+            "jdbc:h2:mem:browser;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        },
+      },
     );
     this.process = child;
 

@@ -24,14 +24,10 @@ COMPONENTS = [
 
 def suites(folder: Path):
     for path in sorted(folder.rglob("*.xml")):
-        try:
-            root = ElementTree.parse(path).getroot()
-        except ElementTree.ParseError:
-            continue
-        if root.tag == "testsuite":
-            yield root
-        elif root.tag == "testsuites":
-            yield from root.iter("testsuite")
+        root = ElementTree.parse(path).getroot()
+        if root.tag not in ("testsuite", "testsuites"):
+            raise ValueError(f"Unexpected JUnit root in {path}: {root.tag}")
+        yield from root.iter("testsuite")
 
 
 def results(folder: Path) -> dict:
@@ -39,7 +35,7 @@ def results(folder: Path) -> dict:
     if not folder.is_dir():
         return summary
     for suite in suites(folder):
-        for case in suite.iter("testcase"):
+        for case in suite.findall("testcase"):
             summary["tests"] += 1
             summary["time"] += float(case.get("time") or 0)
             name = f"{case.get('classname') or suite.get('name') or ''} › {case.get('name') or ''}"
@@ -78,7 +74,8 @@ def main() -> int:
 
     rows = []
     failures = []
-    total = {"tests": 0, "failed": 0}
+    total = {"tests": 0, "failed": 0, "skipped": 0}
+    incomplete = []
     for key, title, stack in COMPONENTS:
         folder = arguments.collected / f"report-{key}"
         summary = results(folder / "junit")
@@ -87,14 +84,18 @@ def main() -> int:
             if not source.name.endswith("-details.json"):
                 shutil.copy(source, badges / source.name)
         link = ""
-        if (folder / "coverage").is_dir():
+        if (folder / "coverage" / "index.html").is_file():
             shutil.copytree(folder / "coverage", reports / key, dirs_exist_ok=True)
             link = f'<a href="{key}/index.html">Coverage report</a>'
         failed = summary["failures"] + summary["errors"]
         total["tests"] += summary["tests"]
         total["failed"] += failed
+        total["skipped"] += summary["skipped"]
         passed = summary["tests"] - failed - summary["skipped"]
-        state = "missing" if summary["tests"] == 0 else ("failed" if failed else "passed")
+        state = "failed" if failed else "passed"
+        if not passed and not failed:
+            incomplete.append(key)
+            state = "skipped" if summary["skipped"] else "missing"
         rows.append(
             f"<tr><th scope=\"row\">{html.escape(title)}<span>{html.escape(stack)}</span></th>"
             f"<td class=\"{state}\">{state}</td><td>{passed}</td><td>{failed}</td><td>{summary['skipped']}</td>"
@@ -102,17 +103,35 @@ def main() -> int:
         )
         failures += [f"<li><strong>{html.escape(title)}</strong> {html.escape(name)}</li>" for name in summary["failed"]]
 
-    if total["tests"]:
-        colour = "brightgreen" if total["failed"] == 0 else "red"
-        message = f"{total['tests'] - total['failed']} passed" + (f", {total['failed']} failed" if total["failed"] else "")
-        badge(badges / "tests.json", "tests", message, colour)
+    passed = total["tests"] - total["failed"] - total["skipped"]
+    parts = [f"{passed} passed"]
+    if total["failed"]:
+        parts.append(f"{total['failed']} failed")
+    if total["skipped"]:
+        parts.append(f"{total['skipped']} skipped")
+    if incomplete:
+        parts.append("incomplete")
+    jobs = json.loads(os.environ.get("TEST_JOB_RESULTS", "{}"))
+    unsuccessful = [key for key, job in jobs.items() if job["result"] != "success"]
+    if unsuccessful:
+        parts.append("CI failed")
+    colour = "red" if total["failed"] or unsuccessful else ("orange" if incomplete else "brightgreen")
+    badge(badges / "tests.json", "tests", ", ".join(parts), colour)
 
-    run = os.environ.get("GITHUB_SERVER_URL", "https://github.com") + "/" + os.environ.get("GITHUB_REPOSITORY", "") + "/actions/runs/" + os.environ.get("GITHUB_RUN_ID", "")
-    commit = os.environ.get("GITHUB_SHA", "")[:7]
+    source = "Local working tree"
+    if os.environ.get("GITHUB_RUN_ID") and os.environ.get("GITHUB_REPOSITORY"):
+        run = (os.environ.get("GITHUB_SERVER_URL", "https://github.com") + "/" +
+               os.environ["GITHUB_REPOSITORY"] + "/actions/runs/" + os.environ["GITHUB_RUN_ID"])
+        commit = html.escape(os.environ.get("GITHUB_SHA", "")[:7])
+        source = f'Commit {commit} · <a href="{html.escape(run)}">workflow run</a> · <a href="../">project home</a>'
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     failed_block = (
         f"<section><h2>Failed tests</h2><ul class=\"failed-list\">{''.join(failures)}</ul></section>" if failures else ""
     )
+    if unsuccessful:
+        failed_block += f'<p>Unsuccessful workflow jobs include {html.escape(", ".join(unsuccessful))}.</p>'
+    browser = jobs.get("browser", {}).get("result")
+    browser_block = f"<p>Playwright browser checks · {html.escape(browser)}</p>" if browser else ""
     page = f"""<!doctype html>
 <html lang="en">
 <head>
@@ -137,7 +156,7 @@ tbody tr:last-child th, tbody tr:last-child td {{ border-bottom: 0; }}
 th span {{ display: block; font-weight: 400; font-size: .85rem; color: var(--muted); }}
 td.passed {{ color: var(--ok); font-weight: 600; }}
 td.failed {{ color: var(--ko); font-weight: 600; }}
-td.missing {{ color: var(--warn); font-weight: 600; }}
+td.missing, td.skipped {{ color: var(--warn); font-weight: 600; }}
 a {{ color: inherit; }}
 section {{ margin-top: 32px; }}
 .failed-list li {{ margin: 4px 0; font-family: ui-monospace, monospace; font-size: .9rem; }}
@@ -147,11 +166,12 @@ footer {{ margin-top: 48px; color: var(--muted); font-size: .9rem; }}
 <body>
 <main>
 <h1>Test report</h1>
-<p class="meta">Commit {html.escape(commit or "local")} · generated {generated} · <a href="{html.escape(run)}">workflow run</a> · <a href="../">project home</a></p>
+<p class="meta">{source} · generated {generated}</p>
 <div class="table"><table>
 <thead><tr><th scope="col">Component</th><th scope="col">Status</th><th scope="col">Passed</th><th scope="col">Failed</th><th scope="col">Skipped</th><th scope="col">Duration</th><th scope="col">Line coverage</th><th scope="col">Details</th></tr></thead>
 <tbody>{''.join(rows)}</tbody>
 </table></div>
+{browser_block}
 {failed_block}
 <footer>EV Supervision Lite — built by Kevin Vavelin, Codetics · <a href="https://codetics.fr">https://codetics.fr</a></footer>
 </main>

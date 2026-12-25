@@ -291,16 +291,25 @@ La description de l’API est réservée aux administrateurs à `/api/v1/openapi
 
 ## Tests et couverture
 
-Chaque envoi et chaque demande de fusion exécutent le [processus Tests](.github/workflows/tests.yml) : vérification de la licence, tests du serveur (JUnit et JaCoCo), contrôles et tests du tableau de bord (ESLint, Prettier, traductions, Vitest), tests unitaires Android (Robolectric et JaCoCo) et iOS (XCTest et Swift Testing). Les résultats apparaissent dans le résumé de chaque exécution et dans les vérifications des demandes de fusion. Sur `main`, le rapport complet et la couverture sont publiés sur **[codetics-software.github.io/ev-server-lite/reports](https://codetics-software.github.io/ev-server-lite/reports/)** et les badges ci-dessus sont mis à jour.
+Chaque envoi sur `main` et chaque demande de fusion exécutent le [processus Tests](.github/workflows/tests.yml). Il vérifie la licence et les rapports puis lance les tests du serveur (JUnit et JaCoCo), les contrôles et tests du tableau de bord (npm audit, ESLint, Prettier, traductions, Vitest, Playwright) et les tests unitaires Android (Robolectric et JaCoCo) et iOS (XCTest et Swift Testing). Les résultats apparaissent dans le résumé de chaque exécution et dans les vérifications des demandes de fusion. Sur `main`, le rapport complet et la couverture sont publiés sur **[codetics-software.github.io/ev-server-lite/reports](https://codetics-software.github.io/ev-server-lite/reports/)** et les badges ci-dessus sont mis à jour.
 
 ```sh
-cd ev-server && ./mvnw test                         # rapport : target/site/jacoco/index.html
-cd ev-dashboard && npm run lint && npm run format:check && npm run test:coverage && npm run build
-cd ev-app-android && ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport
-cd "ev-app-ios/EV App" && xcodebuild test -project "EV App.xcodeproj" -scheme "EV App" \
-  -only-testing:"EV AppTests" -destination 'platform=iOS Simulator,name=iPhone 17' -enableCodeCoverage YES
 bash scripts/verify-attribution.sh
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+(cd ev-server && ./mvnw -Dkotlin.compiler.daemon=false test)
+(cd ev-dashboard && npm ci && npm audit --audit-level=high && npm run lint && \
+  npm run format:check && npm run check:i18n && npm run test:coverage && npm run build)
+(cd ev-app-android && ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport assembleDebugAndroidTest)
+(cd "ev-app-ios/EV App" && xcodebuild test -project "EV App.xcodeproj" -scheme "EV App" \
+  -only-testing:"EV AppTests" -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -parallel-testing-enabled NO -enableCodeCoverage YES CODE_SIGNING_ALLOWED=NO)
 ```
+
+Pour les tests navigateur, installez Chrome sur macOS ou lancez `(cd ev-dashboard && npx playwright install chromium)` sur Linux après `npm ci`. Lancez `bash scripts/test-dashboard-browser.sh` à la racine du dépôt. Le script utilise un dossier temporaire pour les identifiants et les captures, une base H2 en mémoire et un serveur local sur le port 33661. La variable `EV_BROWSER_PORT` permet de changer de port.
+
+Le test QR Android nécessite un émulateur ou un appareil. Lancez `(cd ev-app-android && ./gradlew connectedDebugAndroidTest)`. Pour les tests de l’interface de démonstration iOS, remplacez `EV AppTests` par `EV AppUITests` dans la commande ci-dessus.
+
+Le [test iOS du parcours conducteur sur serveur réel](ev-app-ios/EV%20App/EV%20AppTests/LiveServerTests.swift) est facultatif. Il modifie les préférences du compte et démarre puis arrête une recharge sur le connecteur 1. Utilisez un compte et une borne réservés aux tests. Définissez les variables d’environnement `TEST_RUNNER_EV_LIVE_API_URL`, `TEST_RUNNER_EV_LIVE_EMAIL`, `TEST_RUNNER_EV_LIVE_PASSWORD`, `TEST_RUNNER_EV_LIVE_WORKSPACE`, `TEST_RUNNER_EV_LIVE_BADGE` et `TEST_RUNNER_EV_LIVE_STATION` avant de lancer les tests unitaires iOS.
 
 Les essais locaux couvrent les droits, l’isolation des espaces, les échanges OCPP et le cycle de paiement avec un adaptateur Stripe de test. Ils ne remplacent pas les essais PostgreSQL, Stripe et bornes de l’installation cible.
 

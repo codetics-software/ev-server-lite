@@ -1,5 +1,6 @@
 "use client";
 
+import { CodeticsAttribution } from "@/components/codetics-mark";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -378,9 +379,7 @@ export function AuthScreen({ action }: { action: string }) {
               <Link href="/auth/login">{t("Retour à la connexion")}</Link>
             )}
             <Link href="/auth/eula">{t("Conditions d’utilisation")}</Link>
-            <span>
-              Kevin Vavelin, <a href="https://codetics.fr">Codetics</a>
-            </span>
+            <CodeticsAttribution />
           </CardFooter>
         </Card>
       </section>

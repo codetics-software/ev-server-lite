@@ -4,7 +4,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.2.0</version>
+    <version>4.2.1</version>
     <relativePath />
   </parent>
   <groupId>fr.codetics</groupId>
@@ -36,10 +36,7 @@
     <java.version>25</java.version>
     <kotlin.version>2.4.21</kotlin.version>
     <jacoco.version>0.8.16</jacoco.version>
-    <!-- Correctifs de sécurité absents de Spring Boot 4.2.0 (Tomcat 11.0.27) : CVE-2026-116600,
-         CVE-2026-116830, CVE-2026-118028, CVE-2026-118233 (fuite mémoire à la montée WebSocket)… -->
-    <tomcat.version>11.0.29</tomcat.version>
-    <!-- Version alignée sur l’API OpenTelemetry gérée par Spring Boot 4.2.0 (1.68.0). -->
+    <!-- Version alignée sur l’API OpenTelemetry gérée par Spring Boot (1.68.0). -->
     <opentelemetry-logback-appender.version>2.34.0-alpha</opentelemetry-logback-appender.version>
   </properties>
   <dependencies>
@@ -51,7 +48,7 @@
     <dependency>
       <groupId>com.google.zxing</groupId>
       <artifactId>core</artifactId>
-      <version>3.5.4</version>
+      <version>3.6.0</version>
     </dependency>
     <dependency>
       <groupId>org.bouncycastle</groupId>
@@ -124,7 +121,7 @@
     <dependency>
       <groupId>org.springdoc</groupId>
       <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-      <version>3.2.1</version>
+      <version>3.3.1</version>
     </dependency>
     <dependency>
       <groupId>tools.jackson.module</groupId>

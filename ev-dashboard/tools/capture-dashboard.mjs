@@ -4,7 +4,9 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const root =
+  process.env.EV_LOCAL_TEST_DIR ||
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const origin = process.env.CAPTURE_ORIGIN || "http://127.0.0.1:3000";
 const output = path.join(root, "screenshots");
 const captures = [];
@@ -70,12 +72,19 @@ async function login(page, credentials, role) {
   await page.getByLabel("Adresse électronique", { exact: true }).fill(credentials.roles[role]);
   await page.getByLabel("Mot de passe", { exact: true }).fill(credentials.password);
   await page.getByRole("button", { name: "Se connecter", exact: true }).click();
-  await page
-    .getByRole("heading", {
-      name: role === "DRIVER" ? "Sessions de recharge" : "Vue d’ensemble du réseau",
-      exact: true,
-    })
-    .waitFor();
+  const home = page.getByRole("heading", {
+    name: role === "DRIVER" ? "Sessions de recharge" : "Vue d’ensemble du réseau",
+    exact: true,
+  });
+  const terms = page.getByRole("button", { name: "J’accepte les conditions", exact: true });
+  await home.or(terms).first().waitFor({ timeout: 120_000 });
+  if (await terms.isVisible()) {
+    // Exercise first sign-in only for the disposable H2 fixtures.
+    assert.equal(new URL(origin).hostname, "127.0.0.1");
+    assert.equal(credentials.roles[role], `${role.toLowerCase()}@example.test`);
+    await terms.click();
+  }
+  await home.waitFor();
 }
 
 async function workspacePage(page, route, heading) {
@@ -101,6 +110,8 @@ try {
       locale: "fr-FR",
     });
     const page = await context.newPage();
+    // The local Next.js server compiles each route on its first visit.
+    page.setDefaultNavigationTimeout(120_000);
     page.on("pageerror", (error) => failures.push(error.message));
     await page.goto(`${origin}/auth/login`);
     await page.locator("main[aria-busy=false]").waitFor();
@@ -137,7 +148,7 @@ try {
         new Date(expiry).valueOf(),
       );
       await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await page.getByRole("dialog", { name: "Badge TEST-DRIVER" }).waitFor({ state: "hidden" });
       const savedPage = await request(page, "tokens");
       const saved = (savedPage.items ?? savedPage).find((item) => item.uid === token.uid);
       assert.equal(saved.user_id, token.user_id);
@@ -156,7 +167,9 @@ try {
         .fill("Compteur de vérification");
       await page.getByLabel("Puissance maximale (kW)", { exact: true }).fill("22");
       await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await page
+        .getByRole("dialog", { name: "Ajouter un équipement" })
+        .waitFor({ state: "hidden" });
       await workspacePage(page, "assets", "Équipements");
       await page.getByText("Compteur de vérification", { exact: true }).waitFor();
       await capture(page, "05-equipements");

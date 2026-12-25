@@ -29,7 +29,7 @@ export function BadgeForm({
       description: badge?.description ?? "",
       userId: badge?.user_id ?? userId ?? "",
       enabled: badge?.enabled ?? true,
-      expiresAt: toInputDateTime(badge?.expires_at),
+      expiresAt: toInputDateTime(badge?.expires_at, "millisecond"),
       default: badge?.default ?? false,
     },
     validationLogic: revalidateLogic(),
@@ -117,7 +117,12 @@ export function BadgeForm({
         )}
         <form.Field name="expiresAt">
           {(field) => (
-            <FormText field={field} label={t("Expiration (facultative)")} type="datetime-local" />
+            <FormText
+              field={field}
+              label={t("Expiration (facultative)")}
+              type="datetime-local"
+              step="0.001"
+            />
           )}
         </form.Field>
         <form.Field name="enabled">

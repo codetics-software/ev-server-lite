@@ -184,6 +184,11 @@ constructor(
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.info.title").value("EV Supervision Lite"))
             .andExpect(
+                jsonPath("$.info.contact.name")
+                    .value("EV Supervision Lite — built by Kevin Vavelin, Codetics")
+            )
+            .andExpect(jsonPath("$.info.contact.url").value("https://codetics.fr"))
+            .andExpect(
                 jsonPath("$.info.description")
                     .value("Interface de programmation de la supervision Codetics")
             )

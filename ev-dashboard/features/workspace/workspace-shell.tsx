@@ -1,5 +1,6 @@
 "use client";
 
+import { CodeticsAttribution } from "@/components/codetics-mark";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -123,10 +124,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             )}
           </main>
           <footer className="flex flex-wrap items-center justify-between gap-2 px-6 py-3 text-xs text-muted-foreground">
-            <span>Kevin Vavelin · Codetics</span>
-            <a href="https://codetics.fr" target="_blank" rel="noreferrer">
-              codetics.fr
-            </a>
+            <CodeticsAttribution />
           </footer>
         </SidebarInset>
       </SidebarProvider>
